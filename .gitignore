@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+
+# JS
+ui/node_modules/
+ui/dist/
+
+# OS
+.DS_Store
+
+# Dumps
+*.folded
