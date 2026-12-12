@@ -1,0 +1,205 @@
+"""TachyonPulse CLI — entry point: `tachyonpulse`"""
+
+import os
+import json
+import sys
+import time
+from pathlib import Path
+
+import click
+from rich.console import Console
+from rich.live import Live
+from rich.table import Table
+
+from tachyonpulse.sampler.engine import (
+    MemSample,
+    ProcMemSampler,
+    SignalSampler,
+    StackSample,
+    TachyonSampler,
+)
+
+console = Console()
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _render_table(samples: list[StackSample], mem: MemSample | None) -> Table:
+    t = Table(title="TachyonPulse — live stacks", expand=True)
+    t.add_column("TID", style="cyan", no_wrap=True)
+    t.add_column("Depth")
+    t.add_column("Top frame", style="green")
+    if mem:
+        t.title += f"  RSS {mem.rss_kb // 1024} MB  PSS {mem.pss_kb // 1024} MB"
+    for s in samples:
+        top = s.frames[-1] if s.frames else None
+        top_str = f"{top.name}  {Path(top.filename).resolve().name}:{top.lineno}" if top else "—"
+        t.add_row(str(s.tid), str(len(s.frames)), top_str)
+    return t
+
+
+def _samples_to_json(all_samples: list[StackSample]) -> list[dict]:
+    out = []
+    for s in all_samples:
+        out.append({
+            "pid": s.pid,
+            "tid": s.tid,
+            "ts": s.timestamp,
+            "frames": [
+                {"file": f.filename, "line": f.lineno, "name": f.name}
+                for f in s.frames
+            ],
+        })
+    return out
+
+
+def _safe_path(p: str) -> Path:
+    """Resolve path and ensure it stays within cwd."""
+    resolved = Path(p).resolve()
+    cwd = Path.cwd().resolve()
+    if not str(resolved).startswith(str(cwd) + os.sep) and resolved != cwd:
+        raise click.BadParameter(
+            f"Path '{resolved}' must be within the current directory."
+        )
+    return resolved
+
+
+@click.group()
+def main() -> None:
+    """Zero-overhead live profiler — attach to any running Python process."""
+
+
+@main.command()
+@click.argument("pid", type=int)
+@click.option("--duration", "-d", default=10, show_default=True,
+              help="Sampling duration in seconds.")
+@click.option("--hz", default=100, show_default=True,
+              help="Samples per second.")
+@click.option("--async-aware", "async_aware", is_flag=True, default=False,
+              help="Also walk asyncio coroutine chains (requires async_walker).")
+@click.option("--in-process", "in_process", is_flag=True, default=False,
+              help="Use TachyonSampler (sys.monitoring) — only valid when "
+                   "TachyonPulse is imported inside the target process.")
+@click.option("--output", "-o", default=None,
+              help="Write raw samples as JSON to this file.")
+@click.option("--live/--no-live", default=True, show_default=True,
+              help="Render live table in terminal.")
+def attach(pid: int, duration: int, hz: int, async_aware: bool,
+           in_process: bool, output: str | None, live: bool) -> None:
+    """Attach to PID and capture raw stack traces."""
+
+    console.print(f"[bold]Attaching to PID {pid}[/bold]  "
+                  f"duration={duration}s  hz={hz}  "
+                  f"async_aware={async_aware}  in_process={in_process}")
+
+    mem_sampler = ProcMemSampler(pid)
+    all_samples: list[StackSample] = []
+
+    if in_process:
+        # ---- TachyonSampler (sys.monitoring, same process) -----------------
+        sampler = TachyonSampler(hz=hz)
+        with sampler:
+            deadline = time.monotonic() + duration
+            while time.monotonic() < deadline:
+                time.sleep(0.5)
+                batch = sampler.drain()
+                all_samples.extend(batch)
+                if live and batch:
+                    mem = mem_sampler.sample()
+                    console.print(_render_table(batch[-20:], mem))
+    else:
+        # ---- SignalSampler (/proc, external) --------------------------------
+        try:
+            sampler = SignalSampler(pid=pid, hz=hz)
+        except ProcessLookupError as exc:
+            console.print(f"[red]{exc}[/red]")
+            sys.exit(1)
+
+        if live:
+            with Live(console=console, refresh_per_second=4) as live_ctx:
+                for batch in sampler.sample(duration):
+                    all_samples.extend(batch)
+                    mem = mem_sampler.sample()
+                    live_ctx.update(_render_table(batch, mem))
+        else:
+            for batch in sampler.sample(duration):
+                all_samples.extend(batch)
+
+    if async_aware:
+        try:
+            from tachyonpulse.sampler.async_walker import merge_async_stacks
+            all_samples = merge_async_stacks(pid, all_samples)
+        except ImportError:
+            console.print("[yellow]async_walker not available — skipping.[/yellow]")
+
+    console.print(f"\n[bold green]Captured {len(all_samples)} stack samples.[/bold green]")
+
+    if output:
+        out_path = _safe_path(output)
+        out_path.write_text(json.dumps(_samples_to_json(all_samples), indent=2))
+        console.print(f"Saved → [cyan]{out_path}[/cyan]")
+
+
+@main.command()
+@click.argument("pid", type=int)
+@click.option("--output", "-o", required=True, help="Output .folded file path.")
+@click.option("--duration", "-d", default=10, show_default=True)
+@click.option("--hz", default=100, show_default=True)
+def snapshot(pid: int, output: str, duration: int, hz: int) -> None:
+    """Capture a folded-stack snapshot for flamegraph diffing."""
+    from tachyonpulse.diff.compiler import fold_samples
+
+    try:
+        sampler = SignalSampler(pid=pid, hz=hz)
+    except ProcessLookupError as exc:
+        console.print(f"[red]{exc}[/red]")
+        sys.exit(1)
+
+    all_samples: list[StackSample] = []
+    with console.status(f"Snapshotting PID {pid} for {duration}s…"):
+        for batch in sampler.sample(duration):
+            all_samples.extend(batch)
+
+    folded = fold_samples(all_samples)
+    out_path = _safe_path(output)
+    out_path.write_text(folded)
+    console.print(f"[green]Snapshot saved → {out_path}[/green]  "
+                  f"({len(all_samples)} samples)")
+
+
+@main.command("diff")
+@click.argument("before", type=click.Path(exists=True))
+@click.argument("after", type=click.Path(exists=True))
+def diff_cmd(before: str, after: str) -> None:
+    """Diff two folded-stack snapshots and print regressions."""
+    from tachyonpulse.diff.compiler import diff_folded
+
+    result = diff_folded(
+        _safe_path(before).read_text(),
+        _safe_path(after).read_text(),
+    )
+    console.print_json(json.dumps(result, indent=2))
+
+
+@main.command()
+@click.option("--port", default=8765, show_default=True)
+def serve(port: int) -> None:
+    """Start the APM WebSocket server."""
+    import uvicorn
+    from tachyonpulse.server import app as ws_app
+    uvicorn.run(ws_app, host="0.0.0.0", port=port)
+
+
+@main.command()
+@click.argument("health_url")
+@click.option("--pid", required=True, type=int)
+@click.option("--interval", default=5, show_default=True,
+              help="Health-check poll interval in seconds.")
+def watch(health_url: str, pid: int, interval: int) -> None:
+    """Poll a health endpoint and auto-dump on timeout."""
+    from tachyonpulse.dump.hung_process import HungProcessWatcher
+    watcher = HungProcessWatcher(health_url=health_url, pid=pid,
+                                 interval=interval)
+    watcher.run()

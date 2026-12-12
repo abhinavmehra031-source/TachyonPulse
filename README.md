@@ -31,7 +31,7 @@ tachyonpulse/
 ├── tachyonpulse/                  # Main Python package
 │   │
 │   ├── sampler/                   # Core sampling engine
-│   │   ├── engine.py              # PID attachment, SignalSampler, ProcMemSampler, Tachyon shim
+│   │   ├── engine.py              # PID attachment, SignalSampler, ProcMemSampler, TachyonSampler
 │   │   └── async_walker.py        # Coroutine await-chain reconstruction + thread merge
 │   │
 │   ├── monitor/                   # Event-loop monitoring
@@ -76,15 +76,242 @@ tachyonpulse/
 
 ---
 
+## System Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                        TachyonPulse System                          │
+│                                                                     │
+│   ┌─────────────┐        ┌──────────────────────────────────────┐  │
+│   │   CLI User  │        │         Target Python Process        │  │
+│   │             │        │         (any PID, unmodified)        │  │
+│   │ tachyonpulse│        │                                      │  │
+│   │   attach    │        │  ┌─────────┐   ┌──────────────────┐ │  │
+│   │   snapshot  │        │  │ Threads │   │ asyncio Coroutines│ │  │
+│   │   diff      │        │  └────┬────┘   └────────┬─────────┘ │  │
+│   │   serve     │        │       │                  │           │  │
+│   │   watch     │        └───────┼──────────────────┼───────────┘  │
+│   └──────┬──────┘                │                  │              │
+│          │                       │                  │              │
+│          ▼                       ▼                  ▼              │
+│   ┌──────────────────────────────────────────────────────────┐     │
+│   │                   Sampler Engine                         │     │
+│   │                  (engine.py)                             │     │
+│   │                                                          │     │
+│   │  ┌─────────────────┐  ┌────────────────┐  ┌──────────┐  │     │
+│   │  │  SignalSampler  │  │ ProcMemSampler │  │ Tachyon  │  │     │
+│   │  │  /proc-based    │  │ RSS/PSS from   │  │ Sampler  │  │     │
+│   │  │  external, no   │  │ smaps_rollup   │  │sys.moni- │  │     │
+│   │  │  ptrace needed  │  │                │  │toring    │  │     │
+│   │  └────────┬────────┘  └───────┬────────┘  └────┬─────┘  │     │
+│   │           │                   │                 │        │     │
+│   │           └───────────────────┴─────────────────┘        │     │
+│   │                               │                          │     │
+│   │                    ┌──────────▼──────────┐               │     │
+│   │                    │   RawFrame /        │               │     │
+│   │                    │   StackSample /     │               │     │
+│   │                    │   MemSample         │               │     │
+│   │                    └──────────┬──────────┘               │     │
+│   └───────────────────────────────┼──────────────────────────┘     │
+│                                   │                                 │
+│              ┌────────────────────┼────────────────────┐           │
+│              │                    │                    │           │
+│              ▼                    ▼                    ▼           │
+│   ┌──────────────────┐ ┌─────────────────┐ ┌────────────────────┐ │
+│   │  async_walker.py │ │  diff/compiler  │ │  dump/hung_process │ │
+│   │  Coroutine chain │ │  Fold → diff →  │ │  Health poll +     │ │
+│   │  reconstruction  │ │  d3-json        │ │  auto traceback    │ │
+│   └──────────────────┘ └────────┬────────┘ └────────────────────┘ │
+│                                  │                                  │
+│                                  ▼                                  │
+│                       ┌─────────────────────┐                      │
+│                       │   server.py          │                      │
+│                       │   FastAPI WebSocket  │                      │
+│                       │   APM Server         │                      │
+│                       └──────────┬──────────┘                      │
+│                                  │  WebSocket                       │
+│                                  ▼                                  │
+│                       ┌─────────────────────┐                      │
+│                       │   React Dashboard   │                      │
+│                       │   FlameGraph.jsx    │                      │
+│                       │   BlockerAlerts.jsx │                      │
+│                       └─────────────────────┘                      │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Workflow
+
+### External Attachment Flow (`SignalSampler`)
+```
+User runs: tachyonpulse attach <PID>
+        │
+        ▼
+ CLI validates PID exists in /proc
+        │
+        ▼
+ SignalSampler initialised at configured Hz
+        │
+        ├── every (1/hz) seconds:
+        │       │
+        │       ├── read /proc/<pid>/task/  → get all TIDs
+        │       │
+        │       ├── for each TID:
+        │       │       ├── read /proc/<pid>/task/<tid>/stack  (kernel frames)
+        │       │       └── fallback: read /proc/<pid>/task/<tid>/wchan
+        │       │
+        │       ├── build StackSample(pid, tid, timestamp, frames[])
+        │       │
+        │       └── ProcMemSampler.sample() → MemSample(rss_kb, pss_kb)
+        │
+        ├── [--live]  render Rich table in terminal
+        ├── [--async-aware]  pass samples through async_walker
+        └── [--output]  write all samples as JSON to file
+```
+
+### In-Process Flow (`TachyonSampler`)
+```
+User runs: tachyonpulse attach <PID> --in-process
+        │
+        ▼
+ TachyonSampler.start()
+        │
+        ├── sys.monitoring.use_tool_id(PROFILER_ID, "tachyonpulse")
+        ├── sys.monitoring.set_events(CALL)
+        │
+        └── background daemon thread starts
+                │
+                ├── every (1/hz) seconds:
+                │       ├── sys._current_frames()  → all live thread frames
+                │       ├── walk frame chain (f_back) outermost → innermost
+                │       └── append StackSample to internal buffer (thread-safe)
+                │
+                └── drain() called periodically → returns + clears buffer
+        │
+ TachyonSampler.stop()
+        ├── signal stop event
+        ├── join daemon thread
+        └── sys.monitoring.free_tool_id(PROFILER_ID)
+```
+
+### Snapshot & Diff Flow
+```
+ tachyonpulse snapshot <PID> --output before.folded
+        │
+        ▼
+  SignalSampler runs for --duration seconds
+        │
+        ▼
+  diff/compiler.fold_samples()  →  folded stack strings
+  ("func_a;func_b;func_c 42" format)
+        │
+        ▼
+  written to before.folded
+
+ # after deploy:
+ tachyonpulse snapshot <PID> --output after.folded
+
+ tachyonpulse diff before.folded after.folded
+        │
+        ▼
+  diff/compiler.diff_folded()  →  regression JSON
+  (shows which stacks increased in sample count)
+```
+
+### Live Dashboard Flow
+```
+ tachyonpulse serve --port 8765
+        │
+        ▼
+  FastAPI WebSocket server starts
+        │
+        ├── /ws/flamegraph  stream:
+        │       every 2s → SignalSampler.sample_once()
+        │                → compiler.fold_samples()
+        │                → d3-json  →  WebSocket broadcast
+        │
+        └── /ws/blockers stream:
+                blocker.py detects sync calls > threshold
+                → WebSocket broadcast
+        │
+        ▼
+  React dashboard (http://localhost:5173?pid=<PID>)
+        ├── useProfilerStream.js  connects both WebSocket streams
+        ├── FlameGraph.jsx        renders live d3-flame-graph
+        └── BlockerAlerts.jsx     shows event-loop blocker feed
+```
+
+### Hung Process Watch Flow
+```
+ tachyonpulse watch <health_url> --pid <PID>
+        │
+        ▼
+  HungProcessWatcher polls GET <health_url> every --interval seconds
+        │
+        ├── response OK  →  continue polling
+        │
+        └── timeout / error:
+                ├── SignalSampler.sample_once()  → all thread stacks
+                ├── async_walker  → coroutine chains
+                └── dump full traceback to file  (hung_<pid>_<ts>.txt)
+```
+
+---
+
+## Architecture — Sampler Engine (`sampler/engine.py`)
+
+Three sampler strategies are implemented, each suited to a different attachment scenario:
+
+### SignalSampler — external, `/proc`-based, no ptrace
+Attaches to any running PID without modifying it. Reads kernel thread stacks directly from `/proc/<pid>/task/<tid>/stack` and falls back to `/proc/<pid>/task/<tid>/wchan` (blocking syscall name) when the kernel stack is unreadable. Requires only read access to `/proc` — no root, no ptrace, no restarts.
+
+### ProcMemSampler — zero-overhead memory metrics
+Reads `/proc/<pid>/smaps_rollup` for RSS and PSS memory figures. Falls back to `/proc/<pid>/status` if smaps_rollup is unavailable.
+
+### TachyonSampler — in-process, `sys.monitoring` (Python 3.12+)
+Uses PEP 669's `sys.monitoring.PROFILER_ID` slot — the dedicated low-overhead profiler API. A background daemon thread snapshots all live Python frames via `sys._current_frames()` at configurable Hz. Works as a context manager for clean start/stop lifecycle.
+
+### Data types
+| Type | Fields |
+|------|--------|
+| `RawFrame` | `filename`, `lineno`, `name` |
+| `StackSample` | `pid`, `tid`, `timestamp`, `frames: list[RawFrame]` |
+| `MemSample` | `pid`, `timestamp`, `rss_kb`, `pss_kb` |
+
+---
+
+## CLI Commands (`cli.py`)
+
+| Command | Description |
+|---------|-------------|
+| `tachyonpulse attach <PID>` | Attach to a running process and capture live stack traces |
+| `tachyonpulse snapshot <PID>` | Capture a folded-stack snapshot for flamegraph diffing |
+| `tachyonpulse diff <before> <after>` | Diff two snapshots and print regressions |
+| `tachyonpulse serve` | Start the APM WebSocket server |
+| `tachyonpulse watch <url>` | Poll a health endpoint and auto-dump on timeout |
+
+### `attach` options
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--duration / -d` | `10` | Sampling duration in seconds |
+| `--hz` | `100` | Samples per second |
+| `--async-aware` | off | Also walk asyncio coroutine chains |
+| `--in-process` | off | Use TachyonSampler (sys.monitoring) instead of /proc |
+| `--output / -o` | — | Write raw samples as JSON to a file |
+| `--live / --no-live` | on | Render live rich table in terminal |
+
+---
+
 ## Week-by-Week Build Plan
 
-| Week | Backend | Frontend |
-|------|---------|----------|
-| 1 | `sampler/engine.py` — PID attachment engine | `target_app/app.py` — chaos FastAPI target |
-| 2 | `sampler/async_walker.py` — coroutine stack walking | `ui/src/components/FlameGraph.jsx` — d3 flamegraph |
-| Mid | Overhead audit (< 2%) + blocker detection accuracy check | — |
-| 3 | `diff/compiler.py` — fold, diff, d3-json + `server.py` WebSocket streams | `hooks/useProfilerStream.js` — live streaming |
-| 4 | `dump/hung_process.py` — auto-dump on health timeout | `BlockerAlerts.jsx`, search filter, HTML export |
+| Week | Backend | Frontend | Status |
+|------|---------|----------|--------|
+| 1 | `sampler/engine.py` — PID attachment engine + `cli.py` | `target_app/app.py` — chaos FastAPI target | ✅ Done |
+| 2 | `sampler/async_walker.py` — coroutine stack walking | `ui/src/components/FlameGraph.jsx` — d3 flamegraph | 🔲 Pending |
+| Mid | Overhead audit (< 2%) + blocker detection accuracy check | — | 🔲 Pending |
+| 3 | `diff/compiler.py` — fold, diff, d3-json + `server.py` WebSocket streams | `hooks/useProfilerStream.js` — live streaming | 🔲 Pending |
+| 4 | `dump/hung_process.py` — auto-dump on health timeout | `BlockerAlerts.jsx`, search filter, HTML export | 🔲 Pending |
 
 ---
 
@@ -103,7 +330,17 @@ uvicorn target_app.app:app --port 8000
 
 ### Attach TachyonPulse to a running process
 ```bash
+# External /proc-based attachment (default)
+tachyonpulse attach <PID> --duration 10 --hz 100
+
+# With async coroutine chain walking
 tachyonpulse attach <PID> --async-aware --duration 10
+
+# Save raw samples as JSON
+tachyonpulse attach <PID> --output samples.json
+
+# In-process mode using sys.monitoring (Python 3.12+)
+tachyonpulse attach <PID> --in-process --hz 200
 ```
 
 ### Start the APM WebSocket server
@@ -130,6 +367,16 @@ tachyonpulse diff before.folded after.folded
 ```bash
 tachyonpulse watch http://localhost:8000/health --pid <PID>
 ```
+
+---
+
+## Security
+
+All file path operations are hardened against CWE-22 path traversal:
+
+- `/proc` paths are built from trusted integer PID/TID components via `Path.joinpath` — no user input is ever interpolated into a path string
+- All `/proc` reads are resolved and validated to stay under `/proc/` before reading
+- All output file paths are resolved and restricted to the current working directory before writing
 
 ---
 
