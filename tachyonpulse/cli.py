@@ -170,16 +170,21 @@ def snapshot(pid: int, output: str, duration: int, hz: int) -> None:
 
 
 @main.command("diff")
-@click.argument("before", type=click.Path(exists=True))
-@click.argument("after", type=click.Path(exists=True))
+@click.argument("before", type=click.Path(exists=True, resolve_path=True, readable=True))
+@click.argument("after", type=click.Path(exists=True, resolve_path=True, readable=True))
 def diff_cmd(before: str, after: str) -> None:
     """Diff two folded-stack snapshots and print regressions."""
     from tachyonpulse.diff.compiler import diff_folded
 
-    result = diff_folded(
-        _safe_path(before).read_text(),
-        _safe_path(after).read_text(),
-    )
+    before_path = Path(before).resolve()
+    after_path  = Path(after).resolve()
+    cwd = Path.cwd().resolve()
+
+    for p in (before_path, after_path):
+        if not str(p).startswith(str(cwd) + os.sep) and p != cwd:
+            raise click.BadParameter(f"Path '{p}' must be within the current directory.")
+
+    result = diff_folded(before_path.read_text(), after_path.read_text())
     console.print_json(json.dumps(result, indent=2))
 
 
