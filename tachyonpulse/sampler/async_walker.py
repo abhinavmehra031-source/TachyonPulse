@@ -9,7 +9,6 @@ async call path, not just the bottom-most synchronous frame.
 from __future__ import annotations
 
 import asyncio
-import inspect
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -87,13 +86,16 @@ def merge_async_stacks(pid: int, samples: list[StackSample]) -> list[StackSample
     for sample in samples:
         top = sample.frames[-1].name if sample.frames else ""
         if any(kw in top for kw in ("_run_once", "select", "epoll", "poll")):
-            for chain in chains:
+            # Take only the first chain to avoid O(N*M) sample explosion
+            if chains:
                 augmented.append(StackSample(
                     pid=sample.pid,
                     tid=sample.tid,
                     timestamp=sample.timestamp,
-                    frames=sample.frames + chain,
+                    frames=sample.frames + chains[0],
                 ))
+            else:
+                augmented.append(sample)
         else:
             augmented.append(sample)
     return augmented

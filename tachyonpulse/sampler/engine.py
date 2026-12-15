@@ -168,10 +168,13 @@ class ProcMemSampler:
                 pass
 
         for line in raw.splitlines():
-            if line.startswith("Rss:"):
-                rss = int(line.split()[1])
-            elif line.startswith("Pss:"):
-                pss = int(line.split()[1])
+            try:
+                if line.startswith("Rss:"):
+                    rss = int(line.split()[1])
+                elif line.startswith("Pss:"):
+                    pss = int(line.split()[1])
+            except (ValueError, IndexError):
+                continue
 
         return MemSample(pid=self.pid, timestamp=time.monotonic(),
                          rss_kb=rss, pss_kb=pss)
@@ -204,16 +207,11 @@ class TachyonSampler:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
-    # -- sys.monitoring hooks ------------------------------------------------
-
-    def _on_call(self, code, instruction_offset: int, callable_, arg0) -> None:
-        """Called on every Python CALL event — we ignore it here and rely on
-        the periodic snapshot thread instead to avoid per-call overhead."""
-
     def _snapshot_loop(self) -> None:
         pid = os.getpid()
         while not self._stop.wait(self.interval):
             now = time.monotonic()
+            batch: list[StackSample] = []
             for tid, frame in sys._current_frames().items():
                 frames: list[RawFrame] = []
                 f = frame
@@ -225,29 +223,29 @@ class TachyonSampler:
                     ))
                     f = f.f_back
                 frames.reverse()          # outermost first
-                with self._lock:
-                    self._samples.append(StackSample(
-                        pid=pid, tid=tid, timestamp=now, frames=frames
-                    ))
+                batch.append(StackSample(pid=pid, tid=tid, timestamp=now, frames=frames))
+            with self._lock:              # single lock acquisition per tick
+                self._samples.extend(batch)
 
     # -- lifecycle -----------------------------------------------------------
 
     def start(self) -> None:
         sys.monitoring.use_tool_id(self.TOOL_ID, "tachyonpulse")
-        sys.monitoring.set_events(self.TOOL_ID, sys.monitoring.events.CALL)
-        sys.monitoring.register_callback(
-            self.TOOL_ID, sys.monitoring.events.CALL, self._on_call
-        )
-        self._thread = threading.Thread(
-            target=self._snapshot_loop, daemon=True, name="tachyon-sampler"
-        )
-        self._thread.start()
+        try:
+            # No CALL events — snapshot thread is sufficient and has near-zero overhead
+            sys.monitoring.set_events(self.TOOL_ID, sys.monitoring.events.NO_EVENTS)
+            self._thread = threading.Thread(
+                target=self._snapshot_loop, daemon=True, name="tachyon-sampler"
+            )
+            self._thread.start()
+        except Exception:
+            sys.monitoring.free_tool_id(self.TOOL_ID)
+            raise
 
     def stop(self) -> None:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2)
-        sys.monitoring.set_events(self.TOOL_ID, sys.monitoring.events.NO_EVENTS)
         sys.monitoring.free_tool_id(self.TOOL_ID)
 
     def drain(self) -> list[StackSample]:
