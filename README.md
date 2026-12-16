@@ -1,4 +1,31 @@
-# TachyonPulse
+# ⚡ TachyonPulse
+
+> An experimental Python profiling and diagnostics project exploring external process sampling, async-aware stack inspection, event-loop blocker detection, and live flamegraph visualisation.
+
+<div align="center">
+
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/UI-React-61DAFB?logo=react&logoColor=black)
+![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
+![Status](https://img.shields.io/badge/Status-In%20Development-orange)
+
+**[Repository](https://github.com/abhinavmehra031-source/TachyonPulse)** · **[Report an issue](https://github.com/abhinavmehra031-source/TachyonPulse/issues)**
+
+</div>
+
+## 🧭 Explore
+
+- [Problem & approach](#what-problem-does-it-solve)
+- [Features](#key-features)
+- [Architecture](#system-architecture)
+- [Workflow](#workflow)
+- [CLI commands](#cli-commands-clicli)
+- [Usage](#usage)
+- [Security](#security)
+- [Dependencies](#dependencies)
+
+> **Project status:** This repository is actively being developed. The README describes the intended architecture and implemented components; check the code and tests for the current level of support before using it in production. Performance and compatibility claims should be treated as targets until independently benchmarked on your workload.
 
 A zero-overhead live profiler for Python services. Attaches externally to any running Python process by PID — no code changes, no restarts — and renders a live interactive flamegraph in the browser.
 
