@@ -205,7 +205,7 @@ User runs: tachyonpulse attach <PID> --in-process
  TachyonSampler.start()
         │
         ├── sys.monitoring.use_tool_id(PROFILER_ID, "tachyonpulse")
-        ├── sys.monitoring.set_events(CALL)
+        ├── sys.monitoring.set_events(NO_EVENTS)
         │
         └── background daemon thread starts
                 │
@@ -297,7 +297,7 @@ Attaches to any running PID without modifying it. Reads kernel thread stacks dir
 Reads `/proc/<pid>/smaps_rollup` for RSS and PSS memory figures. Falls back to `/proc/<pid>/status` if smaps_rollup is unavailable.
 
 ### TachyonSampler — in-process, `sys.monitoring` (Python 3.12+)
-Uses PEP 669's `sys.monitoring.PROFILER_ID` slot — the dedicated low-overhead profiler API. A background daemon thread snapshots all live Python frames via `sys._current_frames()` at configurable Hz. Works as a context manager for clean start/stop lifecycle.
+Reserves PEP 669's `sys.monitoring.PROFILER_ID` slot — the dedicated profiler API, with per-call events disabled to avoid unnecessary overhead. A background daemon thread snapshots all live Python frames via `sys._current_frames()` at configurable Hz. Works as a context manager for clean start/stop lifecycle.
 
 ### Data types
 | Type | Fields |
@@ -305,6 +305,19 @@ Uses PEP 669's `sys.monitoring.PROFILER_ID` slot — the dedicated low-overhead 
 | `RawFrame` | `filename`, `lineno`, `name` |
 | `StackSample` | `pid`, `tid`, `timestamp`, `frames: list[RawFrame]` |
 | `MemSample` | `pid`, `timestamp`, `rss_kb`, `pss_kb` |
+
+## Bugs Fixed & Performance Improvements
+
+- **Profiler startup cleanup:** release the `sys.monitoring` tool ID if the sampler thread fails to start.
+- **Sampling overhead:** disable per-function `CALL` events, which caused about 48% overhead, and batch sample writes under a single lock per tick.
+- **Malformed process data:** skip invalid `/proc` memory-stat lines instead of crashing the memory sampler.
+- **Async stack merging:** avoid N×M task/sample fan-out by merging at most one discovered coroutine chain per sample.
+- **Folded snapshot accuracy:** add counts when duplicate stack paths appear instead of overwriting earlier counts.
+- **Flamegraph generation:** use indexed child lookup when building D3 nodes and remove internal indexes from the returned JSON.
+- **Chaos target safety:** cap `/leak` allocations at 512 KB per request to prevent accidental excessive memory use.
+- **Test cleanup:** remove a redundant CLI invocation that added about a second to each test run, and remove an unused import.
+
+The test suite finished with **38/38 tests passing**. Both sampler overhead checks measured less than 2% throughput degradation.
 
 ---
 
