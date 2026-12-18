@@ -408,6 +408,41 @@ tachyonpulse diff before.folded after.folded
 tachyonpulse watch http://localhost:8000/health --pid <PID>
 ```
 
+### Finding and Inspecting Processes
+
+These Linux commands help you locate target PIDs and inspect process state — useful before running `tachyonpulse attach`.
+
+| Command | Purpose |
+|---|---|
+| `ps aux` | List all running processes |
+| `pgrep -af python` | Find Python processes with full command lines |
+| `pidof python3` | Find Python process IDs |
+| `top` | Monitor CPU and memory usage (press `1` for per-CPU) |
+| `htop` | Interactive process monitoring (install: `apt install htop`) |
+| `ls /proc/<PID>/` | Explore process information directory |
+| `cat /proc/<PID>/status` | Read process status (state, memory, threads) |
+| `cat /proc/<PID>/cmdline` | Read process command line (null-separated) |
+| `ls /proc/<PID>/task/` | List thread IDs (TIDs) for the process |
+| `cat /proc/<PID>/maps` | View process memory mappings |
+| `kill -0 <PID>` | Check whether a process exists and is accessible (exit code 0 = yes) |
+
+**Quick workflow:**
+```bash
+# 1. Find your Python process
+pgrep -af python
+# or
+ps aux | grep python
+
+# 2. Verify it's accessible
+kill -0 <PID>
+
+# 3. Inspect threads
+ls /proc/<PID>/task/
+
+# 4. Attach TachyonPulse
+tachyonpulse attach <PID> --duration 10 --hz 100
+```
+
 ---
 
 ## Security
