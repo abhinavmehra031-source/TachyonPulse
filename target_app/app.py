@@ -13,7 +13,6 @@ import json
 import math
 import os
 import time
-from typing import Any
 
 from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse

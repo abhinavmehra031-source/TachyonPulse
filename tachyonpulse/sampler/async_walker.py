@@ -76,7 +76,6 @@ def merge_async_stacks(pid: int, samples: list[StackSample]) -> list[StackSample
     event-loop machinery.
     """
     from tachyonpulse.sampler.engine import RawFrame, StackSample
-    import time
 
     chains = walk_coroutine_chains()
     if not chains:
