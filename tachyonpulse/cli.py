@@ -82,12 +82,16 @@ def main() -> None:
 @click.option("--in-process", "in_process", is_flag=True, default=False,
               help="Use TachyonSampler (sys.monitoring) — only valid when "
                    "TachyonPulse is imported inside the target process.")
+@click.option("--sync-aware", "sync_aware", is_flag=True, default=False,
+              help="Also include current-process OS thread stacks "
+                   "(requires --in-process; sync_walker).")
 @click.option("--output", "-o", default=None,
               help="Write raw samples as JSON to this file.")
 @click.option("--live/--no-live", default=True, show_default=True,
               help="Render live table in terminal.")
 def attach(pid: int, duration: int, hz: int, async_aware: bool,
-           in_process: bool, output: str | None, live: bool) -> None:
+           in_process: bool, output: str | None, live: bool, sync_aware: bool
+           ) -> None:
     """Attach to PID and capture raw stack traces."""
 
     console.print(f"[bold]Attaching to PID {pid}[/bold]  "
@@ -133,6 +137,19 @@ def attach(pid: int, duration: int, hz: int, async_aware: bool,
             all_samples = merge_async_stacks(pid, all_samples)
         except ImportError:
             console.print("[yellow]async_walker not available — skipping.[/yellow]")
+
+    if sync_aware:
+        if not in_process:
+            console.print("[yellow]--sync-aware requires --in-process; skipping.[/yellow]")
+        else:
+            try:
+                from tachyonpulse.sampler.sync_walker import (
+                    combine_stacks,
+                    walk_sync_stacks,
+                )
+                all_samples = combine_stacks(all_samples, walk_sync_stacks())
+            except Exception as exc:  # pragma: no cover - defensive CLI path
+                console.print(f"[yellow]sync walker unavailable: {exc}[/yellow]")
 
     console.print(f"\n[bold green]Captured {len(all_samples)} stack samples.[/bold green]")
 
