@@ -3,7 +3,7 @@ import Header from "./components/Header.jsx";
 import ProfileSummary from "./components/ProfileSummary.jsx";
 import Flamegraph from "./components/Flamegraph.jsx";
 import BlockerAlerts from "./components/BlockerAlerts.jsx";
-import { sampleProfile, demoProfileMeta } from "./data/sampleProfile.js";
+import { PROFILES, getProfileById, getProfileInput } from "./data/flamegraphData.js";
 
 const DIFF_ROWS = [
   { fn: "json.loads", base: "15.8%", curr: "34.2%", delta: "+18.4%", bad: true },
@@ -17,8 +17,10 @@ const LATENCIES = [12, 14, 13, 18, 15, 42, 16, 14, 19, 13, 15, 14];
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("tachyonpulse-theme") || "dark");
   const [activeTab, setActiveTab] = useState("flamegraph");
+  const [activeProfileId, setActiveProfileId] = useState("request-path");
   const [showDump, setShowDump] = useState(false);
   const canvasRef = useRef(null);
+  const activeProfile = getProfileById(activeProfileId);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -65,15 +67,15 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header meta={demoProfileMeta} theme={theme} onToggleTheme={toggleTheme} />
+      <Header meta={activeProfile.meta} theme={theme} onToggleTheme={toggleTheme} />
       <main className="app-main">
         <section className="summary-row" aria-label="Key metrics">
-          <ProfileSummary meta={demoProfileMeta} />
+          <ProfileSummary meta={activeProfile.meta} />
         </section>
 
         <nav className="tp-tabs" aria-label="Profiler views">
           {[
-            { id: "flamegraph", label: "Live Flamegraph" },
+            { id: "flamegraph", label: "Flamegraph" },
             { id: "blockers", label: "Event-Loop Blockers" },
             { id: "diff", label: "Differential Analysis" },
             { id: "hung", label: "Hung-Process Watch" },
@@ -89,20 +91,53 @@ export default function App() {
           ))}
         </nav>
 
+        <div className={`content-grid${activeTab === "blockers" ? " content-grid--blockers" : ""}`}>
         {activeTab === "flamegraph" && (
-          <section className="flamegraph-section">
-            <Flamegraph data={sampleProfile} height={560} title="Demo stack profile" />
+          <section className="flamegraph-section content-main">
+            <Flamegraph
+              data={getProfileInput(activeProfile)}
+              height={null}
+              title={activeProfile.label}
+              emptyMessage="This sample does not contain any stack data."
+              invalidMessage="This sample could not be rendered."
+              headerExtra={
+                <label className="profile-picker">
+                  <span className="profile-picker-label">Sample profile</span>
+                  <select
+                    value={activeProfile.id}
+                    onChange={(event) => setActiveProfileId(event.target.value)}
+                    aria-label="Select sample profile"
+                  >
+                    <optgroup label="Profiles">
+                      {PROFILES.filter((profile) => !profile.validation).map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.label} · {profile.meta.totalSamples.toLocaleString()} samples
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Validation fixtures">
+                      {PROFILES.filter((profile) => profile.validation).map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.label} · validation
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+              }
+            />
+            <p className="profile-note">{activeProfile.description}</p>
           </section>
         )}
 
         {activeTab === "blockers" && (
-          <section className="flamegraph-section">
+          <section className="flamegraph-section content-main">
             <BlockerAlerts />
           </section>
         )}
 
         {activeTab === "diff" && (
-          <section className="flamegraph-section tp-panel">
+          <section className="flamegraph-section content-main tp-panel">
             <div className="tp-panel-head">
               <div>
                 <h2>Snapshot Diff: baseline_v1.json → current_v2.json</h2>
@@ -136,7 +171,7 @@ export default function App() {
         )}
 
         {activeTab === "hung" && (
-          <section className="flamegraph-section tp-panel">
+          <section className="flamegraph-section content-main tp-panel">
             <div className="tp-panel-head">
               <div>
                 <h2>Health-Check Watcher &amp; Auto-Dump</h2>
@@ -177,9 +212,12 @@ Thread 40615 (ThreadPoolExecutor-0_1):
           </section>
         )}
 
-        <aside className="side-rail">
-          <BlockerAlerts />
-        </aside>
+        {activeTab !== "blockers" && (
+          <aside className="side-rail">
+            <BlockerAlerts />
+          </aside>
+        )}
+        </div>
       </main>
     </div>
   );
