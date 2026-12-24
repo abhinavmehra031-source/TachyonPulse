@@ -31,7 +31,10 @@ def _parse_folded(text: str) -> dict[str, int]:
             continue
         *parts, count = line.rsplit(" ", 1)
         try:
-            result[parts[0]] = result.get(parts[0], 0) + int(count)  # accumulate, not overwrite
+            stack_key = parts[0] if parts else ""
+            if not stack_key:
+                continue
+            result[stack_key] = result.get(stack_key, 0) + int(count)
         except (ValueError, IndexError):
             pass
     return result

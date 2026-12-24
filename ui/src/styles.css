@@ -296,6 +296,7 @@ body,
   font-weight: 800;
   letter-spacing: -0.02em;
   background: linear-gradient(90deg, var(--text), var(--brand));
+  background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -372,6 +373,45 @@ body,
   border-radius: 6px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+}
+
+/* Status pill — used in Header for live / demo indicators */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.status-pill.is-demo {
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.25);
+  color: var(--warning);
+}
+
+.status-pill.is-live {
+  background: rgba(52, 211, 153, 0.1);
+  border-color: rgba(52, 211, 153, 0.25);
+  color: var(--success);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.status-pill.is-live .status-dot {
+  animation: pulse 2s infinite ease-in-out;
+  box-shadow: 0 0 8px currentColor;
 }
 
 /* --- Main layout --- */
@@ -517,6 +557,23 @@ body,
   font-size: 0.72rem;
   color: var(--dim);
   line-height: 1.45;
+}
+
+/* Progress bar inside metric cards */
+.metric-bar {
+  margin-top: 10px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.metric-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand), var(--accent));
+  transition: width 0.4s ease;
 }
 
 .spark {
@@ -933,6 +990,10 @@ body,
 
 .panel-head {
   margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -944,6 +1005,8 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow: hidden;
+  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .alert-row {
@@ -964,14 +1027,28 @@ body,
   flex-shrink: 0;
 }
 
-.alert-row.critical .alert-dot {
+/* dot colours — both .alert-row.severity and .alert-row-severity forms */
+.alert-row.critical .alert-dot,
+.alert-row-critical .alert-dot {
   background: var(--danger);
   box-shadow: 0 0 10px rgba(248, 113, 113, 0.4);
 }
 
-.alert-row.high .alert-dot {
+.alert-row.high .alert-dot,
+.alert-row-high .alert-dot {
   background: var(--warning);
   box-shadow: 0 0 10px rgba(251, 191, 36, 0.4);
+}
+
+.alert-row.medium .alert-dot,
+.alert-row-medium .alert-dot {
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(129, 140, 248, 0.4);
+}
+
+.alert-row.low .alert-dot,
+.alert-row-low .alert-dot {
+  background: var(--dim);
 }
 
 .alert-row .alert-label {

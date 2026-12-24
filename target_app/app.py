@@ -46,7 +46,7 @@ def _sieve(n: int) -> list[int]:
 
 
 @app.get("/cpu")
-async def cpu_spike(n: int = 500_000) -> JSONResponse:
+async def cpu_spike(n: int = Query(default=500_000, ge=1, le=5_000_000)) -> JSONResponse:
     """Block the event loop with a CPU-bound prime sieve up to `n`."""
     primes = _sieve(n)
     return JSONResponse({"primes_found": len(primes), "largest": primes[-1]})
@@ -57,7 +57,7 @@ async def cpu_spike(n: int = 500_000) -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 @app.get("/block")
-async def blocker(ms: int = 200) -> JSONResponse:
+async def blocker(ms: int = Query(default=200, ge=0, le=5000)) -> JSONResponse:
     """Call time.sleep() (sync) inside an async handler — blocks the loop."""
     time.sleep(ms / 1000)
     return JSONResponse({"blocked_ms": ms})
@@ -92,7 +92,7 @@ async def async_chain() -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 @app.get("/json-load")
-async def json_load(size: int = 1000) -> JSONResponse:
+async def json_load(size: int = Query(default=1000, ge=1, le=50_000)) -> JSONResponse:
     """Deserialise a large JSON blob synchronously inside an async handler."""
     payload = json.dumps([{"key": hashlib.md5(str(i).encode()).hexdigest()} for i in range(size)])
     data = json.loads(payload)          # sync call — potential blocker

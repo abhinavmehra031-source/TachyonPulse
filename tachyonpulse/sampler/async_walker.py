@@ -192,8 +192,13 @@ def merge_async_stacks(
                 best_overlap = overlap
                 best_len = len(chain)
 
-        if best_chain is None or best_overlap > 0:
-            # Async frames are already present (or no chains exist).
+        if best_chain is None:
+            # No chains available.
+            augmented.append(sample)
+            continue
+
+        if best_overlap > 0:
+            # Async frames already present in the sample — don't duplicate.
             augmented.append(sample)
             continue
 

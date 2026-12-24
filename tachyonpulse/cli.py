@@ -73,7 +73,7 @@ def main() -> None:
 
 @main.command()
 @click.argument("pid", type=int)
-@click.option("--duration", "-d", default=10, show_default=True,
+@click.option("--duration", "-d", default=10.0, type=float, show_default=True,
               help="Sampling duration in seconds.")
 @click.option("--hz", default=100, show_default=True,
               help="Samples per second.")
@@ -89,7 +89,7 @@ def main() -> None:
               help="Write raw samples as JSON to this file.")
 @click.option("--live/--no-live", default=True, show_default=True,
               help="Render live table in terminal.")
-def attach(pid: int, duration: int, hz: int, async_aware: bool,
+def attach(pid: int, duration: float, hz: int, async_aware: bool,
            in_process: bool, output: str | None, live: bool, sync_aware: bool
            ) -> None:
     """Attach to PID and capture raw stack traces."""
@@ -162,9 +162,9 @@ def attach(pid: int, duration: int, hz: int, async_aware: bool,
 @main.command()
 @click.argument("pid", type=int)
 @click.option("--output", "-o", required=True, help="Output .folded file path.")
-@click.option("--duration", "-d", default=10, show_default=True)
+@click.option("--duration", "-d", default=10.0, type=float, show_default=True)
 @click.option("--hz", default=100, show_default=True)
-def snapshot(pid: int, output: str, duration: int, hz: int) -> None:
+def snapshot(pid: int, output: str, duration: float, hz: int) -> None:
     """Capture a folded-stack snapshot for flamegraph diffing."""
     from tachyonpulse.diff.compiler import fold_samples
 

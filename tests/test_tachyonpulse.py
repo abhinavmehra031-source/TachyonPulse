@@ -279,6 +279,7 @@ class TestCLISnapshotDiff:
 
     def test_diff_identical_snapshots_no_regressions(self, target_pid, tmp_path):
         import os
+        import re
         runner = CliRunner()
         orig = os.getcwd()
         os.chdir(tmp_path)
@@ -291,7 +292,9 @@ class TestCLISnapshotDiff:
             snap = str(tmp_path / "snap.folded")
             result = runner.invoke(main, ["diff", snap, snap])
             assert result.exit_code == 0, result.output
-            data = json.loads(result.output)
+            # Strip ANSI escape codes before parsing JSON
+            clean = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+            data = json.loads(clean)
             assert data.get("regressions") == [] or "regressions" in data
         finally:
             os.chdir(orig)

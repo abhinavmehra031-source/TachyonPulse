@@ -1,4 +1,4 @@
-export default function Header({ meta, theme, onToggleTheme }) {
+export default function Header({ meta, theme, onToggleTheme, isLive = false, pid = 0 }) {
   return (
     <header className="app-header">
       <div className="brand">
@@ -31,12 +31,21 @@ export default function Header({ meta, theme, onToggleTheme }) {
         >
           {theme === "light" ? "🌙 Dark" : "☀️ Light"}
         </button>
-        <span className="status-pill is-demo">
-          <span className="status-dot" aria-hidden="true" />
-          Demo data
-        </span>
+
+        {isLive ? (
+          <span className="status-pill is-live">
+            <span className="status-dot" aria-hidden="true" />
+            Live
+          </span>
+        ) : (
+          <span className="status-pill is-demo">
+            <span className="status-dot" aria-hidden="true" />
+            Demo data
+          </span>
+        )}
+
         <span className="process-chip" title={meta?.process}>
-          {meta?.process ?? "demo-process:18000"}
+          {pid > 0 ? `PID ${pid}` : (meta?.process ?? "demo-process:18000")}
         </span>
       </div>
     </header>

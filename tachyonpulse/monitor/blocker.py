@@ -311,7 +311,9 @@ class BlockerDetector:
         if not sample.frames:
             return alerts
 
-        # Check from outermost to innermost (handler -> ... -> _run_once)
+        # Walk outermost → innermost (user handler → library call → _run_once).
+        # The first matching frame wins, so user-level patterns take priority
+        # over deeper event-loop-machinery frames.
         for frame in sample.frames:
             pattern = self._match_frame(frame.name)
             if pattern:

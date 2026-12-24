@@ -196,7 +196,11 @@ class TachyonSampler:
     the `tachyonpulse attach --in-process` flag or imported directly).
     """
 
-    TOOL_ID = sys.monitoring.PROFILER_ID   # 1 — low-overhead profiler slot
+    TOOL_ID: int = (
+        sys.monitoring.PROFILER_ID  # type: ignore[attr-defined]
+        if sys.version_info >= (3, 12)
+        else 1  # placeholder — runtime guard in __init__ prevents actual use
+    )
 
     def __init__(self, hz: int = 200):
         if sys.version_info < (3, 12):
