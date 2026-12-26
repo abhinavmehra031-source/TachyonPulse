@@ -7,11 +7,14 @@ diff two folded snapshots, and serialise to d3-flame-graph JSON.
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from tachyonpulse.sampler.engine import StackSample
+
+logger = logging.getLogger(__name__)
 
 
 def fold_samples(samples: list[StackSample]) -> str:
@@ -25,6 +28,7 @@ def fold_samples(samples: list[StackSample]) -> str:
 
 def _parse_folded(text: str) -> dict[str, int]:
     result: dict[str, int] = {}
+    skipped = 0
     for line in text.splitlines():
         line = line.strip()
         if not line:
@@ -36,7 +40,9 @@ def _parse_folded(text: str) -> dict[str, int]:
                 continue
             result[stack_key] = result.get(stack_key, 0) + int(count)
         except (ValueError, IndexError):
-            pass
+            skipped += 1
+    if skipped:
+        logger.debug("_parse_folded skipped %d malformed line(s)", skipped)
     return result
 
 

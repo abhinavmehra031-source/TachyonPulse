@@ -1,0 +1,417 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add `tests/test_bugfixes.py` with a test that calls `asyncio.get_event_loop()` inside a running loop and asserts the DeprecationWarning; confirm the current code triggers it": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294738830
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294761434
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798295348774
+      }
+    ],
+    "1.2 Add a test that checks `_flamegraph_stream` exists in `server` module; this test must pass before the fix and fail after": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294739176
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798295355926
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798295563180
+      }
+    ],
+    "1.3 Add a test that calls `_safe_path(\".\")` (cwd itself) and expects it to raise `click.BadParameter`; confirm it currently passes without raising": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294739535
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798295572303
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798295786311
+      }
+    ],
+    "1.4 Add a test that constructs a `HungProcessWatcher._write_dump` scenario with two samples sharing the same TID and asserts both frame lists appear in the JSON; confirm current code fails": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294739788
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798295796070
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296064061
+      }
+    ],
+    "1.5 Add a test that patches `SignalSampler` to raise `ProcessLookupError` after PID validation and GETs `/snapshot`; assert the response is currently 500 (not 404)": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740034
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296074169
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296396844
+      }
+    ],
+    "2.1 Assert `/health` returns 200 and `{\"status\": \"ok\"}` — must remain true throughout all changes": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740209
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296404401
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296495744
+      }
+    ],
+    "2.2 Assert `detect_in_sample` with a `time.sleep` frame still returns a `sync_sleep` alert after the `cpu_spin` regex change": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740317
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296503993
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296701029
+      }
+    ],
+    "2.3 Assert `_parse_folded` with a fully well-formed folded string returns the same dict as the current implementation": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740429
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296708310
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297542428
+      }
+    ],
+    "2.4 Assert `ProcMemSampler.sample()` still returns a `MemSample` after the `_read_proc` refactor": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740540
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297550890
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297764143
+      }
+    ],
+    "3.1 Replace `asyncio.get_event_loop()` with `asyncio.get_running_loop()` in `ws_flamegraph` and `ws_blockers`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740654
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297773367
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297842321
+      }
+    ],
+    "3.2 Remove the `_flamegraph_stream` async generator function": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740759
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297851474
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297974415
+      }
+    ],
+    "3.3 Refactor `snapshot()` to call a synchronous helper via `loop.run_in_executor(None, _sync_snapshot, ...)` mirroring `_sync_flamegraph_snapshot`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294740951
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297984286
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798298263069
+      }
+    ],
+    "3.4 In `ws_flamegraph` and `ws_blockers`, call `await websocket.accept()` before `await websocket.close(...)` when PID validation fails": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741091
+      },
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798298272279
+      }
+    ],
+    "3.5 Add `_API_TOKEN` module-level variable reading `TACHYON_API_TOKEN` env var; add `_check_token_ws` helper that closes the WebSocket with 1008 on mismatch; apply to both WebSocket handlers; add `_require_token_rest` dependency and apply to `/snapshot`, `/d3json`, `/diff` via `Depends()`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741218
+      }
+    ],
+    "3.6 Wrap the sampler call inside `snapshot()` with `try/except ProcessLookupError → HTTPException(404)` and `except Exception → HTTPException(500)`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741345
+      }
+    ],
+    "4.1 Add `--host` option to `serve` command defaulting to `\"127.0.0.1\"`; pass it to `uvicorn.run`; log a `console.print` warning when host is not a loopback address; print resolved host and port on start": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741466
+      }
+    ],
+    "4.2 Tighten `_safe_path`: change the guard to `if not str(resolved).startswith(str(cwd) + os.sep):` removing the separate `and resolved != cwd` branch": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741596
+      }
+    ],
+    "5.1 Refactor `ProcMemSampler._read_proc` to signature `_read_proc(self, *parts: str) -> str`; assemble path with `Path(\"/proc\").joinpath(*parts).resolve()`; verify it starts with `/proc/`; update all three call sites inside `ProcMemSampler.sample()`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741718
+      }
+    ],
+    "5.2 In `TachyonSampler.stop()`, wrap `sys.monitoring.free_tool_id(self.TOOL_ID)` in `try/except Exception as exc: logger.warning(\"free_tool_id raised: %s\", exc)`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741825
+      }
+    ],
+    "5.3 Define `_TOOL_ID_PLACEHOLDER: int = 1  # runtime guard prevents use on <3.12` at module level; replace the bare `1` in the `TOOL_ID` ternary with this constant": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294741923
+      }
+    ],
+    "6.1 Rewrite the `threads` dict in `_write_dump` to use `setdefault` accumulation so every sample's frames are appended rather than overwritten": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742022
+      }
+    ],
+    "6.2 Remove `httpx.HTTPStatusError` from the `except` tuple in `_check_health`; keep only `httpx.RequestError`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742157
+      }
+    ],
+    "6.3 In `HungProcessWatcher.__init__`, add `if not self.verify_ssl: logger.warning(\"SSL verification is DISABLED for health URL %s — do not use in production\", self.health_url)`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742306
+      }
+    ],
+    "7.1 Replace the `cpu_spin` `frame_regex` with an identifier-based pattern: `r\"(compute|crunch|spin|batch|process_batch|aggregate|transform|worker|run_task|execute|calculate|encode|decode)\"`; update the description to reflect the new matching behaviour": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742394
+      }
+    ],
+    "8.1 Add a `skipped = 0` counter inside `_parse_folded`; increment it inside the `except (ValueError, IndexError)` branch; after the loop, `if skipped: logger.debug(\"_parse_folded skipped %d malformed line(s)\", skipped)`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742524
+      }
+    ],
+    "9.1 Test that `ws_flamegraph` with an invalid PID does not raise `RuntimeError` (uses TestClient WS)": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742708
+      }
+    ],
+    "9.2 Test that `TACHYON_API_TOKEN` set → missing token returns WS close 1008; unset → no token accepted": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742834
+      }
+    ],
+    "9.3 Test that REST endpoints return 401 when token is required but missing": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294742955
+      }
+    ],
+    "9.4 Test that `serve --host 0.0.0.0` logs a warning (mock uvicorn.run)": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743093
+      }
+    ],
+    "9.5 Test that `_safe_path(\".\")` raises and `_safe_path(\"valid_output.json\")` returns the expected path": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743199
+      }
+    ],
+    "9.6 Test that `HungProcessWatcher(verify_ssl=False, ...)` logs a warning": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743312
+      }
+    ],
+    "9.7 Test that `cpu_spin` pattern matches `\"compute_primes\"` and `\"batch_processor\"` but not `\"asyncio.sleep\"` or `\"json.loads\"`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743424
+      }
+    ],
+    "9.8 Test that `_parse_folded` with one malformed line (no space) logs a DEBUG message and still parses the remaining valid lines correctly": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743509
+      }
+    ],
+    "9.9 Test that `/snapshot` returns 404 when `SignalSampler.sample` is patched to raise `ProcessLookupError`": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743684
+      }
+    ],
+    "9.10 Test that `TachyonSampler.stop()` logs a warning when `free_tool_id` raises": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743792
+      }
+    ],
+    "10.1 Property test (Hypothesis): for any non-empty `correct_token` string and any `presented_token` string, `_check_token_ws` / `_require_token_rest` grants access iff `presented_token == correct_token`; run ≥ 100 examples": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743885
+      }
+    ],
+    "10.2 Property test (Hypothesis): for any list of `StackSample`-like dicts with arbitrary TID values, the JSON produced by the fixed `_write_dump` aggregation contains every sample's frames under the correct TID key; run ≥ 100 examples": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294743977
+      }
+    ],
+    "11.1 Run `pytest tests/ -v` and confirm zero failures": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294744092
+      }
+    ],
+    "11.2 Confirm no `DeprecationWarning` for event-loop access appears in test output": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798294744319
+      }
+    ],
+    "1. Write failing exploration tests for each bug": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798296397018
+      }
+    ],
+    "2. Write preservation (regression-guard) tests that must pass on unfixed code": [
+      {
+        "executionId": "7d14cc95-902b-475b-9645-adc83fe9ef4c",
+        "chatSessionId": "sess_823dc74d-17d1-477c-9fdf-20d88be5e5bb",
+        "timestamp": 1798297764535
+      }
+    ]
+  }
+}

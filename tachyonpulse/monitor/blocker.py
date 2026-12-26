@@ -106,7 +106,7 @@ BLOCKER_PATTERNS: list[BlockerPattern] = [
     BlockerPattern(
         name="cpu_spin",
         display_name="CPU Spin / Tight Loop",
-        frame_regex=r"(while\s+True:|for\s+.*in\s+range\(|sum\(|max\(|min\(|sorted\(|math\.|numpy\.|pandas\.|hashlib\.|itertools\.)",
+        frame_regex=r"(compute|crunch|spin|batch|process_batch|aggregate|transform|worker|run_task|execute|calculate|encode|decode)",
         category="cpu",
         severity="high",
         description="CPU-intensive computation without yielding. Offload to process pool executor.",

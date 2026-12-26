@@ -14,9 +14,12 @@ External attachment (SignalSampler / ProcMemSampler) requires only read access t
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 import threading
+
+logger = logging.getLogger(__name__)
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -144,21 +147,23 @@ class ProcMemSampler:
     def __init__(self, pid: int):
         self.pid = pid
 
-    def _read_proc(self, path: str) -> str:
-        resolved = Path(path).resolve()
+    def _read_proc(self, *parts: str) -> str:
+        resolved = Path("/proc").joinpath(*parts).resolve()
         if not str(resolved).startswith("/proc/"):
             raise ValueError(f"Refusing to read non-proc path: {resolved}")
-        return resolved.read_text()
+        try:
+            return resolved.read_text()
+        except (PermissionError, FileNotFoundError):
+            raise
 
     def sample(self) -> MemSample:
         rss = pss = 0
         raw = ""
         try:
-            raw = self._read_proc(f"/proc/{int(self.pid)}/smaps_rollup")
+            raw = self._read_proc(str(int(self.pid)), "smaps_rollup")
         except (FileNotFoundError, PermissionError):
-            # fallback: /proc/<pid>/status
             try:
-                raw = self._read_proc(f"/proc/{int(self.pid)}/status")
+                raw = self._read_proc(str(int(self.pid)), "status")
                 for line in raw.splitlines():
                     if line.startswith("VmRSS:"):
                         rss = int(line.split()[1])
@@ -184,6 +189,9 @@ class ProcMemSampler:
 # 3. TachyonSampler — in-process, sys.monitoring (Python 3.12+)
 # ---------------------------------------------------------------------------
 
+_TOOL_ID_PLACEHOLDER: int = 1  # runtime guard prevents use on <3.12
+
+
 class TachyonSampler:
     """
     In-process sampler using sys.monitoring (PEP 669, Python 3.12+).
@@ -199,7 +207,7 @@ class TachyonSampler:
     TOOL_ID: int = (
         sys.monitoring.PROFILER_ID  # type: ignore[attr-defined]
         if sys.version_info >= (3, 12)
-        else 1  # placeholder — runtime guard in __init__ prevents actual use
+        else _TOOL_ID_PLACEHOLDER
     )
 
     def __init__(self, hz: int = 200):
@@ -250,7 +258,10 @@ class TachyonSampler:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2)
-        sys.monitoring.free_tool_id(self.TOOL_ID)
+        try:
+            sys.monitoring.free_tool_id(self.TOOL_ID)
+        except Exception as exc:
+            logger.warning("free_tool_id raised: %s", exc)
 
     def drain(self) -> list[StackSample]:
         with self._lock:

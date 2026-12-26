@@ -30,7 +30,6 @@ import json
 import logging
 import os
 import time
-from typing import AsyncGenerator
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -116,28 +115,16 @@ async def diff_endpoint(body: DiffRequest) -> dict:
     return diff_folded(body.before, body.after)
 
 
-@app.get("/snapshot")
-async def snapshot(
-    pid: int = Query(..., description="Target PID"),
-    duration: float = Query(5.0, description="Sampling window in seconds"),
-    hz: int = Query(100, description="Samples per second"),
-) -> dict:
-    """Capture a folded-stack + d3-flame-graph JSON snapshot synchronously."""
-    pid = _validated_pid(pid)
-    duration = max(0.5, min(30.0, duration))
-    hz = _validated_hz(hz)
-
-    sampler = _build_sampler(pid, hz)
+def _sync_snapshot(pid: int, duration: float, max_samples: int) -> dict:
+    """Blocking helper executed in a thread pool for the /snapshot endpoint."""
+    sampler = SignalSampler(pid=pid, hz=max_samples)
     mem_sampler = ProcMemSampler(pid)
-
     all_samples: list[StackSample] = []
     for batch in sampler.sample(duration):
         all_samples.extend(batch)
-
     folded = fold_samples(all_samples)
     d3 = to_d3_json(folded)
     mem = mem_sampler.sample()
-
     return {
         "pid": pid,
         "duration": duration,
@@ -147,6 +134,24 @@ async def snapshot(
         "folded": folded,
         "d3": d3,
     }
+
+
+@app.get("/snapshot")
+async def snapshot(
+    pid: int = Query(..., description="Target PID"),
+    duration: float = Query(5.0, description="Sampling window in seconds"),
+    hz: int = Query(100, description="Samples per second"),
+) -> dict:
+    """Capture a folded-stack + d3-flame-graph JSON snapshot non-blocking."""
+    pid = _validated_pid(pid)
+    duration = max(0.5, min(30.0, duration))
+    hz = _validated_hz(hz)
+
+    loop = asyncio.get_running_loop()
+    try:
+        return await loop.run_in_executor(None, _sync_snapshot, pid, duration, hz)
+    except ProcessLookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/d3json")
@@ -164,42 +169,6 @@ async def d3json(
 # WebSocket: /ws/flamegraph
 # ---------------------------------------------------------------------------
 
-async def _flamegraph_stream(
-    pid: int,
-    hz: int,
-    interval: float,
-) -> AsyncGenerator[str, None]:
-    """Yield JSON-serialised flamegraph payloads every ``interval`` seconds."""
-    sampler = _build_sampler(pid, hz)
-    mem_sampler = ProcMemSampler(pid)
-
-    while True:
-        all_samples: list[StackSample] = []
-        deadline = time.monotonic() + interval
-
-        # Collect samples for the window non-blockingly
-        for batch in sampler.sample(interval):
-            all_samples.extend(batch)
-            if time.monotonic() >= deadline:
-                break
-            # Yield control so the event loop can service other connections
-            await asyncio.sleep(0)
-
-        folded = fold_samples(all_samples)
-        d3 = to_d3_json(folded)
-        mem = mem_sampler.sample()
-
-        payload = {
-            "ts": time.time(),
-            "pid": pid,
-            "total_samples": len(all_samples),
-            "rss_kb": mem.rss_kb,
-            "pss_kb": mem.pss_kb,
-            "d3": d3,
-        }
-        yield json.dumps(payload)
-
-
 @app.websocket("/ws/flamegraph")
 async def ws_flamegraph(
     websocket: WebSocket,
@@ -215,6 +184,7 @@ async def ws_flamegraph(
     try:
         pid = _validated_pid(pid)
     except HTTPException as exc:
+        await websocket.accept()
         await websocket.close(code=1008, reason=exc.detail)
         return
 
@@ -226,7 +196,7 @@ async def ws_flamegraph(
 
     try:
         # Run the blocking sampler in a thread pool to avoid stalling the loop
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         while True:
             payload = await loop.run_in_executor(
                 None,
@@ -303,6 +273,7 @@ async def ws_blockers(
     try:
         pid = _validated_pid(pid)
     except HTTPException as exc:
+        await websocket.accept()
         await websocket.close(code=1008, reason=exc.detail)
         return
 
@@ -312,7 +283,7 @@ async def ws_blockers(
     await websocket.accept()
     logger.info("ws/blockers connected: pid=%d interval=%.1fs", pid, interval)
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     try:
         while True:
             alerts = await loop.run_in_executor(

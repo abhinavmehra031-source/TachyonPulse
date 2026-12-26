@@ -84,6 +84,8 @@ class HungProcessWatcher:
         self.max_failures = max(1, int(max_failures))
         self.max_dumps = max(1, int(max_dumps))
         self.verify_ssl = verify_ssl
+        if not self.verify_ssl:
+            logger.warning("SSL verification is DISABLED for health URL %s — do not use in production", self.health_url)
         self.hz = max(1, min(500, int(hz)))
         self.sample_secs = max(0.5, min(10.0, float(sample_secs)))
 
@@ -131,7 +133,7 @@ class HungProcessWatcher:
                 verify=self.verify_ssl,
             )
             return resp.is_success
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        except httpx.RequestError as exc:
             logger.debug("Health check failed: %s", exc)
             return False
 
@@ -209,20 +211,18 @@ class HungProcessWatcher:
 
         # --- JSON dump ---
         json_name = f"dump_{self.pid}_{stamp}_hung.json"
+        threads: dict[str, list] = {}
+        for s in samples:
+            threads.setdefault(str(s.tid), []).append(
+                [{"filename": f.filename, "lineno": f.lineno, "name": f.name} for f in s.frames]
+            )
         json_data = {
             "pid": self.pid,
             "health_url": self.health_url,
             "timestamp": ts_iso,
             "rss_kb": mem_rss_kb,
             "total_samples": len(samples),
-            "threads": {
-                str(tid): [
-                    {"filename": f.filename, "lineno": f.lineno, "name": f.name}
-                    for f in s.frames
-                ]
-                for s in samples
-                for tid in [s.tid]
-            },
+            "threads": threads,
         }
         json_path = self._safe_dump_path(json_name)
         json_path.write_text(json.dumps(json_data, indent=2))

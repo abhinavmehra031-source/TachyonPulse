@@ -59,7 +59,7 @@ def _safe_path(p: str) -> Path:
     """Resolve path and ensure it stays within cwd."""
     resolved = Path(p).resolve()
     cwd = Path.cwd().resolve()
-    if not str(resolved).startswith(str(cwd) + os.sep) and resolved != cwd:
+    if not str(resolved).startswith(str(cwd) + os.sep):
         raise click.BadParameter(
             f"Path '{resolved}' must be within the current directory."
         )
@@ -206,12 +206,16 @@ def diff_cmd(before: str, after: str) -> None:
 
 
 @main.command()
+@click.option("--host", default="127.0.0.1", show_default=True)
 @click.option("--port", default=8765, show_default=True)
-def serve(port: int) -> None:
+def serve(host: str, port: int) -> None:
     """Start the APM WebSocket server."""
     import uvicorn
     from tachyonpulse.server import app as ws_app
-    uvicorn.run(ws_app, host="0.0.0.0", port=port)
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        console.print(f"[yellow]Warning: binding to non-loopback host {host}[/yellow]")
+    console.print(f"Starting server on {host}:{port}")
+    uvicorn.run(ws_app, host=host, port=port)
 
 
 @main.command()
