@@ -1,0 +1,13 @@
+{
+  "endpoint": "/sync",
+  "requests": 4774,
+  "rps": 477.4,
+  "avg_latency_ms": 105.059,
+  "p95_ms": 305.737,
+  "p99_ms": 473.977,
+  "errors": 0,
+  "cpu_utilization_percent": 0.0,
+  "memory_utilization_mb": 56.23,
+  "run": 2,
+  "attached": false
+}

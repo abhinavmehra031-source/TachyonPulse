@@ -125,3 +125,17 @@ async def chaos() -> JSONResponse:
         return await blocker(ms=100)
     else:
         return await json_load(size=500)
+
+
+@app.get("/sync")
+def sync_endpoint() -> JSONResponse:
+    """Lightweight synchronous endpoint used for baseline benchmarking."""
+    total = sum(i * i for i in range(1000))
+    return JSONResponse({"result": total})
+
+
+@app.get("/async")
+async def async_endpoint() -> JSONResponse:
+    """Lightweight asynchronous endpoint used for baseline benchmarking."""
+    await asyncio.sleep(0.001)
+    return JSONResponse({"result": "ok"})

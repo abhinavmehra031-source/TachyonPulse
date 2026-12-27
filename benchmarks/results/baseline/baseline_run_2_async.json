@@ -1,0 +1,13 @@
+{
+  "endpoint": "/async",
+  "requests": 5634,
+  "rps": 563.4,
+  "avg_latency_ms": 88.955,
+  "p95_ms": 247.521,
+  "p99_ms": 376.437,
+  "errors": 0,
+  "cpu_utilization_percent": 0.0,
+  "memory_utilization_mb": 56.23,
+  "run": 2,
+  "attached": false
+}
