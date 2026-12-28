@@ -1,0 +1,85 @@
+{
+  "baseline": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/snap_a.json",
+  "comparison": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/snap_b.json",
+  "threshold_percent": 10.0,
+  "total_functions": 3,
+  "by_classification": {
+    "REGRESSED": 1,
+    "IMPROVED": 1,
+    "REMOVED": 1
+  },
+  "regressions": [
+    {
+      "name": "hot_target",
+      "filename": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py",
+      "lineno": 55,
+      "location": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py:55",
+      "classification": "REGRESSED",
+      "baseline_cpu": 54.0,
+      "comparison_cpu": 247.0,
+      "abs_delta": 193.0,
+      "pct_change": 357.4074074074074
+    }
+  ],
+  "improvements": [
+    {
+      "name": "TachyonSampler._snapshot_loop",
+      "filename": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/tachyonpulse/sampler/engine.py",
+      "lineno": 233,
+      "location": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/tachyonpulse/sampler/engine.py:233",
+      "classification": "IMPROVED",
+      "baseline_cpu": 398.0,
+      "comparison_cpu": 247.0,
+      "abs_delta": -151.0,
+      "pct_change": -37.93969849246231
+    }
+  ],
+  "regressed": [
+    {
+      "name": "hot_target",
+      "filename": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py",
+      "lineno": 55,
+      "location": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py:55",
+      "classification": "REGRESSED",
+      "baseline_cpu": 54.0,
+      "comparison_cpu": 247.0,
+      "abs_delta": 193.0,
+      "pct_change": 357.4074074074074
+    }
+  ],
+  "results": [
+    {
+      "name": "hot_target",
+      "filename": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py",
+      "lineno": 55,
+      "location": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py:55",
+      "classification": "REGRESSED",
+      "baseline_cpu": 54.0,
+      "comparison_cpu": 247.0,
+      "abs_delta": 193.0,
+      "pct_change": 357.4074074074074
+    },
+    {
+      "name": "TachyonSampler._snapshot_loop",
+      "filename": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/tachyonpulse/sampler/engine.py",
+      "lineno": 233,
+      "location": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/tachyonpulse/sampler/engine.py:233",
+      "classification": "IMPROVED",
+      "baseline_cpu": 398.0,
+      "comparison_cpu": 247.0,
+      "abs_delta": -151.0,
+      "pct_change": -37.93969849246231
+    },
+    {
+      "name": "driver",
+      "filename": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py",
+      "lineno": 68,
+      "location": "/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/regression_workload.py:68",
+      "classification": "REMOVED",
+      "baseline_cpu": 344.0,
+      "comparison_cpu": 0.0,
+      "abs_delta": -344.0,
+      "pct_change": -100.0
+    }
+  ]
+}

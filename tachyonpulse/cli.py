@@ -189,20 +189,53 @@ def snapshot(pid: int, output: str, duration: float, hz: int) -> None:
 @main.command("diff")
 @click.argument("before", type=click.Path(exists=True, resolve_path=True, readable=True))
 @click.argument("after", type=click.Path(exists=True, resolve_path=True, readable=True))
-def diff_cmd(before: str, after: str) -> None:
-    """Diff two folded-stack snapshots and print regressions."""
-    from tachyonpulse.diff.compiler import diff_folded
+@click.option("--threshold", "-t", default=10.0, type=float, show_default=True,
+              help="Percent CPU change required to classify REGRESSED/IMPROVED.")
+@click.option("--format", "fmt", default="json", show_default=True,
+              type=click.Choice(["table", "json"], case_sensitive=False),
+              help="Output format: human-readable table or JSON.")
+@click.option("--export", "-o", default=None,
+              help="Write JSON regression report to this file path.")
+def diff_cmd(before: str, after: str, threshold: float, fmt: str, export: str | None) -> None:
+    """Diff two profiling snapshots and report CPU regressions.
+
+    Accepts folded-stack text (``snapshot`` command output) or raw-samples
+    JSON (``attach --output``).  Self CPU time is derived from sample counts
+    (sampling estimate), distinct from wall-clock time.
+    """
+    from tachyonpulse.diff.regression_detector import detect_from_files
+    from tachyonpulse.diff.diff_report import (
+        build_summary,
+        export_json,
+        render_terminal_report,
+    )
 
     before_path = Path(before).resolve()
-    after_path  = Path(after).resolve()
+    after_path = Path(after).resolve()
     cwd = Path.cwd().resolve()
 
     for p in (before_path, after_path):
         if not str(p).startswith(str(cwd) + os.sep) and p != cwd:
             raise click.BadParameter(f"Path '{p}' must be within the current directory.")
 
-    result = diff_folded(before_path.read_text(), after_path.read_text())
-    console.print_json(json.dumps(result, indent=2))
+    results = detect_from_files(before_path, after_path, threshold_percent=threshold)
+
+    if fmt == "json" or export:
+        payload = {
+            "baseline": str(before_path),
+            "comparison": str(after_path),
+            "threshold_percent": threshold,
+            **build_summary(results),
+        }
+        out_text = json.dumps(payload, indent=2)
+        if export:
+            out_path = _safe_path(export)
+            out_path.write_text(out_text)
+            console.print(f"[green]Regression report saved → {out_path}[/green]")
+        if fmt == "json":
+            console.print(out_text)
+    else:
+        render_terminal_report(results, threshold_percent=threshold)
 
 
 @main.command()
