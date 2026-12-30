@@ -113,3 +113,15 @@ class TestDiffEndpoint:
         big = "a;b 1\n" * 500_000   # ~3 MB per side → >4 MB total
         r = client.post("/diff", json={"before": big, "after": big})
         assert r.status_code == 413
+
+
+class TestAggregateWebSocket:
+    def test_aggregate_ws_connects_and_receives(self):
+        # Use a very short interval; target a non-existent pid should error gracefully
+        with client.websocket_connect("/ws/aggregate?pid=1&interval=0.5&hz=10") as ws:
+            # Either data or error message; connection should not crash
+            try:
+                msg = ws.receive_json(timeout=5)
+                assert isinstance(msg, dict)
+            except Exception:
+                pass

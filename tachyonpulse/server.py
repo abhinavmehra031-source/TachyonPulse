@@ -307,3 +307,102 @@ async def ws_blockers(
         except Exception:
             pass
         await websocket.close(code=1011)
+
+
+# ---------------------------------------------------------------------------
+# WebSocket: /ws/aggregate  (real-time stack aggregation stream)
+# ---------------------------------------------------------------------------
+
+from tachyonpulse.sampler.aggregator import StackAggregator
+
+
+def _sync_aggregate_window(pid: int, hz: int, interval: float, async_aware: bool) -> dict:
+    """Blocking helper: sample for ``interval`` seconds and aggregate stacks."""
+    sampler = SignalSampler(pid=pid, hz=hz)
+    aggregator = StackAggregator(interval=interval)
+    all_samples: list[StackSample] = []
+    for batch in sampler.sample(interval):
+        if async_aware:
+            try:
+                from tachyonpulse.sampler.async_walker import merge_async_stacks
+                batch = merge_async_stacks(pid, batch)
+            except Exception:
+                pass
+        aggregator.add_samples(batch)
+        all_samples.extend(batch)
+    snap = aggregator.snapshot()
+    if not all_samples:
+        aggregator.mark_terminated()
+        snap = aggregator.snapshot()
+    return {
+        "pid": pid,
+        "ts": snap["timestamp"],
+        "capture_timestamp": snap["timestamp"],
+        "total_samples": snap["total_samples"],
+        "sample_counts": snap["counts"],
+        "folded": snap["folded"],
+        "status": snap["status"],
+    }
+
+
+@app.websocket("/ws/aggregate")
+async def ws_aggregate(
+    websocket: WebSocket,
+    pid: int = Query(...),
+    interval: float = Query(2.0),
+    hz: int = Query(100),
+    async_aware: bool = Query(False),
+) -> None:
+    """
+    Stream real-time aggregated profiling data every ``interval`` seconds.
+
+    Sends JSON: { pid, ts, capture_timestamp, total_samples,
+                  sample_counts, folded, status }
+    """
+    try:
+        pid = _validated_pid(pid)
+    except HTTPException as exc:
+        await websocket.accept()
+        await websocket.close(code=1008, reason=exc.detail)
+        return
+
+    interval = _validated_interval(interval)
+    hz = _validated_hz(hz)
+
+    await websocket.accept()
+    logger.info("ws/aggregate connected: pid=%d interval=%.1fs", pid, interval)
+
+    loop = asyncio.get_running_loop()
+    try:
+        while True:
+            payload = await loop.run_in_executor(
+                None,
+                _sync_aggregate_window,
+                pid,
+                hz,
+                interval,
+                async_aware,
+            )
+            # Guard against slow clients: timeout the send
+            try:
+                await asyncio.wait_for(
+                    websocket.send_text(json.dumps(payload)), timeout=interval
+                )
+            except asyncio.TimeoutError:
+                logger.warning("ws/aggregate slow client, dropping: pid=%d", pid)
+                break
+    except WebSocketDisconnect:
+        logger.info("ws/aggregate disconnected: pid=%d", pid)
+    except ProcessLookupError as exc:
+        try:
+            await websocket.send_text(json.dumps({"error": str(exc), "status": "terminated"}))
+        except Exception:
+            pass
+        await websocket.close(code=1011)
+    except Exception as exc:
+        logger.exception("ws/aggregate error: %s", exc)
+        try:
+            await websocket.send_text(json.dumps({"error": "internal error", "status": "error"}))
+        except Exception:
+            pass
+        await websocket.close(code=1011)
