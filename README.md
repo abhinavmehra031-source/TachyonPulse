@@ -8,8 +8,8 @@
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/UI-React-61DAFB?logo=react&logoColor=black)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
-![Tests](https://img.shields.io/badge/Tests-106%20passing-brightgreen)
-![Status](https://img.shields.io/badge/Status-Weeks%201%E2%80%932%20Complete-blue)
+![Tests](https://img.shields.io/badge/Tests-154%20passing-brightgreen)
+![Status](https://img.shields.io/badge/Status-Weeks%201%E2%80%933%20Complete-blue)
 
 **[Repository](https://github.com/abhinavmehra031-source/TachyonPulse)** · **[Report an issue](https://github.com/abhinavmehra031-source/TachyonPulse/issues)**
 
@@ -29,7 +29,7 @@
 - [Dependencies](#dependencies)
 - [Week-by-week status](#week-by-week-build-plan)
 
-> **Project status:** Weeks 1 and 2 are complete. The sampler engine, async/sync stack walkers, blocker detector, diff compiler, APM WebSocket server, hung-process watcher, CLI, React flamegraph dashboard, and all tests are implemented and passing (106/106). Performance and compatibility claims should be treated as targets until independently benchmarked on your workload.
+> **Project status:** Weeks 1–3 complete. The sampler engine, async/sync stack walkers, blocker detector, diff compiler, APM WebSocket server, hung-process watcher, CLI, React flamegraph dashboard, real-time stack aggregator, CPU regression detection, WebSocket streaming backend, and benchmarking suite are implemented and passing (154+ tests). Performance claims should be treated as targets until independently benchmarked.
 
 A zero-overhead live profiler for Python services. Attaches externally to any running Python process by PID — no code changes, no restarts — and renders a live interactive flamegraph in the browser.
 
@@ -476,7 +476,7 @@ pytest tests/ -v
 |------|---------|----------|--------|
 | 1 | `sampler/engine.py` — PID attachment engine · `cli.py` — 5 commands · `target_app/app.py` — chaos target | — | ✅ Done |
 | 2 | `sampler/async_walker.py` — coroutine chain reconstruction · `sampler/sync_walker.py` — OS-thread walking · `monitor/blocker.py` — 10-pattern detection · `diff/compiler.py` — fold / diff / d3-json · `server.py` — WebSocket APM server · `dump/hung_process.py` — health watch + auto-dump | `Flamegraph.jsx` — d3-flame-graph with zoom breadcrumbs · `BlockerAlerts.jsx` · `useProfilerStream.js` — WebSocket hook · `ProfileSummary.jsx` · `Header.jsx` | ✅ Done |
-| Ongoing | Overhead audit < 2 % · security patches · 106 tests passing | Sample profile selector, differential table, latency canvas, dark/light theme | ✅ Done |
+| 3 | `benchmarks/` — overhead audit · `diff/regression_detector.py` + `diff_report.py` — CPU regression detection & ranking · `sampler/aggregator.py` — real-time stack aggregation · `server.py` — `/ws/aggregate` WebSocket streaming · React live flamegraph dashboard | React live flamegraph, blocker feed, differential table, hung-process watch, dark/light theme | ✅ Done |
 
 ---
 
