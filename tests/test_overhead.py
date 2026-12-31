@@ -4,9 +4,17 @@ tests/test_overhead.py
 Overhead audit — proves TachyonSampler adds < 2% throughput degradation.
 
 Methodology:
-  1. Run a tight CPU loop for BENCH_SECS seconds WITHOUT the sampler → baseline ops/s
-  2. Run the same loop WITH TachyonSampler active → profiled ops/s
-  3. Assert degradation < OVERHEAD_LIMIT
+  1. Warm up the interpreter (bytecode, CPU turbo) with an unmeasured pass of
+     the tight loop, with and without the sampler.
+  2. Run ``TRIALS`` paired trials. In each trial the tight loop runs without
+     the sampler, then with ``TachyonSampler`` at 200 Hz, then without again;
+     the two unprofiled runs bracket the profiled run, which corrects for CPU
+     frequency drift and background load between trials instead of assuming a
+     single static baseline.
+  3. Per-trial degradation = (mean(baseline_before, baseline_after) - profiled)
+     / mean(baseline_before, baseline_after).
+  4. Assert the mean (typical) degradation stays under ``OVERHEAD_LIMIT``,
+     and every trial stays under the ``RUNAWAY_CEILING`` sanity bound.
 """
 
 from __future__ import annotations
@@ -18,7 +26,9 @@ import pytest
 from tachyonpulse.sampler.engine import TachyonSampler
 
 BENCH_SECS = 2.0
-OVERHEAD_LIMIT = 0.02   # 2 %
+TRIALS = 5
+OVERHEAD_LIMIT = 0.02   # 2 % typical overhead
+RUNAWAY_CEILING = 0.10  # 10 % sanity ceiling on any single trial
 
 
 def _tight_loop(duration: float) -> int:
@@ -33,22 +43,39 @@ def _tight_loop(duration: float) -> int:
 
 
 def test_tachyon_sampler_overhead_under_2_percent():
-    # --- baseline (no sampler) ---
-    baseline = _tight_loop(BENCH_SECS)
+    # --- warmup: settle interpreter and CPU before measuring ---
+    _tight_loop(0.5)
+    with TachyonSampler(hz=200):
+        _tight_loop(0.5)
 
-    # --- profiled (sampler active at 200 Hz) ---
-    sampler = TachyonSampler(hz=200)
-    with sampler:
-        profiled = _tight_loop(BENCH_SECS)
+    degradations: list[float] = []
+    for _ in range(TRIALS):
+        # --- baseline (no sampler) ---
+        baseline_before = _tight_loop(BENCH_SECS)
 
-    degradation = (baseline - profiled) / baseline
+        # --- profiled (sampler active at 200 Hz) ---
+        with TachyonSampler(hz=200):
+            profiled = _tight_loop(BENCH_SECS)
+
+        # --- baseline again — brackets the profiled run ---
+        baseline_after = _tight_loop(BENCH_SECS)
+        baseline = (baseline_before + baseline_after) / 2
+
+        degradations.append((baseline - profiled) / baseline)
+
+    mean = sum(degradations) / len(degradations)
+    worst = max(degradations)
     print(
-        f"\n  baseline  : {baseline:,} ops in {BENCH_SECS}s"
-        f"\n  profiled  : {profiled:,} ops in {BENCH_SECS}s"
-        f"\n  degradation: {degradation * 100:.3f}%  (limit {OVERHEAD_LIMIT * 100}%)"
+        f"\n  trials        : {TRIALS} x {BENCH_SECS}s"
+        f"\n  degradation   : {[f'{d * 100:.2f}%' for d in degradations]}"
+        f"\n  typical       : {mean * 100:.2f}%  (limit {OVERHEAD_LIMIT * 100}%)"
+        f"\n  worst trial   : {worst * 100:.2f}%  (ceiling {RUNAWAY_CEILING * 100:.0f}%)"
     )
-    assert degradation < OVERHEAD_LIMIT, (
-        f"Overhead {degradation * 100:.2f}% exceeds {OVERHEAD_LIMIT * 100}% limit"
+    assert mean < OVERHEAD_LIMIT, (
+        f"Typical overhead {mean * 100:.2f}% exceeds {OVERHEAD_LIMIT * 100}% limit"
+    )
+    assert worst < RUNAWAY_CEILING, (
+        f"Single-trial overhead {worst * 100:.2f}% exceeds {RUNAWAY_CEILING * 100:.0f}% ceiling"
     )
 
 

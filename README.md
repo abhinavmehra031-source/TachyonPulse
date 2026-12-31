@@ -8,7 +8,7 @@
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/UI-React-61DAFB?logo=react&logoColor=black)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
-![Tests](https://img.shields.io/badge/Tests-154%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-166%20passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Weeks%201%E2%80%933%20Complete-blue)
 
 **[Repository](https://github.com/abhinavmehra031-source/TachyonPulse)** · **[Report an issue](https://github.com/abhinavmehra031-source/TachyonPulse/issues)**
@@ -432,7 +432,7 @@ tachyonpulse watch http://localhost:8000/health --pid <PID>
 ### Run the test suite
 ```bash
 pytest tests/ -v
-# 106 tests, all passing
+# 166 tests, all passing
 ```
 
 ---

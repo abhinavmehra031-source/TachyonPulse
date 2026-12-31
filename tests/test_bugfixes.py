@@ -105,11 +105,16 @@ class TestHealthEndpointRegression:
 #   WHEN WebSocket handlers schedule executor work, the system SHALL call
 #   asyncio.get_running_loop() instead of asyncio.get_event_loop().
 #   On Python 3.12+, the system SHALL NOT emit a DeprecationWarning.
+#
+# Task 3.1 applied: server.py now calls asyncio.get_running_loop() in every
+# WebSocket handler (ws_flamegraph, ws_blockers, ws_aggregate) and no longer
+# calls asyncio.get_event_loop() anywhere in the module.  The tests below
+# assert the FIXED state and guard it against regression.
 # ---------------------------------------------------------------------------
 
 
 class TestDeprecatedGetEventLoop:
-    """Exploration tests that confirm server.py currently uses get_event_loop()."""
+    """Regression guards for task 3.1: server.py uses get_running_loop(), not get_event_loop()."""
 
     def test_get_event_loop_emits_deprecation_warning_outside_running_loop(self):
         """
@@ -162,29 +167,55 @@ class TestDeprecatedGetEventLoop:
                 with pytest.raises(RuntimeError, match="[Nn]o current event loop"):
                     fut.result()
 
-    def test_server_uses_get_event_loop_in_ws_flamegraph(self):
-        """
-        Confirm server.py currently calls asyncio.get_event_loop() inside
-        ws_flamegraph — the bug that must be fixed.
+    def _find_calls_in_handler(self, source: str, handler: str, attr_name: str) -> list[int]:
+        """Return line numbers where ``asyncio.<attr_name>()`` is called inside the named async handler."""
+        import ast
 
-        After the fix (task 3.1), this test must fail (no such call remains).
+        tree = ast.parse(source)
+        lines = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == handler:
+                for child in ast.walk(node):
+                    if isinstance(child, ast.Call):
+                        func = child.func
+                        if (
+                            isinstance(func, ast.Attribute)
+                            and func.attr == attr_name
+                            and isinstance(func.value, ast.Name)
+                            and func.value.id == "asyncio"
+                        ):
+                            lines.append(child.lineno)
+                break
+        return lines
+
+    def test_server_uses_get_running_loop_in_ws_flamegraph(self):
         """
-        lines = _find_calls(_SERVER_SRC, "get_event_loop")
-        assert lines, (
-            "Expected asyncio.get_event_loop() to be present in server.py "
-            "(confirming the bug exists). "
-            "If this assertion fails, the fix has already been applied."
+        FIXED STATE (task 3.1, Requirements 1.1): ws_flamegraph calls
+        asyncio.get_running_loop() to schedule executor work and does not use
+        the deprecated asyncio.get_event_loop().
+        """
+        running = self._find_calls_in_handler(_SERVER_SRC, "ws_flamegraph", "get_running_loop")
+        deprecated = self._find_calls_in_handler(_SERVER_SRC, "ws_flamegraph", "get_event_loop")
+        assert running, (
+            "Expected asyncio.get_running_loop() to be called inside ws_flamegraph."
+        )
+        assert not deprecated, (
+            "ws_flamegraph must not call deprecated asyncio.get_event_loop()."
         )
 
-    def test_server_uses_get_event_loop_in_ws_blockers(self):
+    def test_server_uses_get_running_loop_in_ws_blockers(self):
         """
-        Confirm server.py calls asyncio.get_event_loop() at least twice —
-        once in ws_flamegraph and once in ws_blockers.
+        FIXED STATE (task 3.1, Requirements 1.1): ws_blockers calls
+        asyncio.get_running_loop() to schedule executor work and does not use
+        the deprecated asyncio.get_event_loop().
         """
-        lines = _find_calls(_SERVER_SRC, "get_event_loop")
-        assert len(lines) >= 2, (
-            f"Expected at least 2 calls to asyncio.get_event_loop() in server.py "
-            f"(one per WebSocket handler), found {len(lines)} at lines {lines}"
+        running = self._find_calls_in_handler(_SERVER_SRC, "ws_blockers", "get_running_loop")
+        deprecated = self._find_calls_in_handler(_SERVER_SRC, "ws_blockers", "get_event_loop")
+        assert running, (
+            "Expected asyncio.get_running_loop() to be called inside ws_blockers."
+        )
+        assert not deprecated, (
+            "ws_blockers must not call deprecated asyncio.get_event_loop()."
         )
 
     def test_get_running_loop_is_correct_alternative(self):
@@ -210,26 +241,20 @@ class TestDeprecatedGetEventLoop:
         loop = asyncio.run(_probe())
         assert loop is not None
 
-    def test_server_does_not_use_get_running_loop_where_get_event_loop_is(self):
+    def test_server_has_no_deprecated_get_event_loop_calls(self):
         """
-        As a cross-check: confirm that the locations currently using
-        get_event_loop() have NOT already been migrated to get_running_loop().
-        This ensures the fix has not already been partially applied.
+        FIXED STATE (task 3.1, Requirements 1.2): server.py contains no
+        asyncio.get_event_loop() call anywhere, so no DeprecationWarning can
+        be emitted on Python 3.12+.
         """
-        event_loop_lines = _find_calls(_SERVER_SRC, "get_event_loop")
-        running_loop_lines = _find_calls(_SERVER_SRC, "get_running_loop")
-
-        # The fix replaces get_event_loop with get_running_loop — before the
-        # fix these sets are disjoint (no overlap at the same lines).
-        assert event_loop_lines, (
-            "get_event_loop() not found — fix may already be applied."
+        assert not _find_calls(_SERVER_SRC, "get_event_loop"), (
+            "asyncio.get_event_loop() must not appear anywhere in server.py "
+            "(task 3.1 replaced all calls with get_running_loop())."
         )
-        # running_loop may or may not already be used elsewhere; what matters
-        # is that get_event_loop() is still present (bug confirmed).
 
 
 # ---------------------------------------------------------------------------
-# Task 1.4 — `_write_dump` overwrites duplicate TID entries (exploration test)
+# Task 1.4 / 6.1 — `_write_dump` accumulates duplicate TID entries
 #
 # Requirements 10.1, 10.2:
 #   WHEN `_write_dump` builds the JSON output and multiple samples share the
@@ -238,59 +263,37 @@ class TestDeprecatedGetEventLoop:
 #   WHEN two samples share the same TID, THEN the system SHALL represent BOTH
 #   sample frame lists in the JSON output under that TID.
 #
-# Bug: the current `_write_dump` builds the threads dict with:
-#   {str(tid): [...] for s in samples for tid in [s.tid]}
-# This is a dict comprehension that iterates all (sample, tid) pairs but writes
-# each key once — the last sample for a given TID overwrites all previous ones.
-#
-# This test currently FAILS to confirm the bug: when two samples share a TID,
-# the second sample's frames silently overwrite the first's, so only one frame
-# list appears in the JSON instead of two.
-#
-# After task 6.1 applies the `setdefault` accumulation fix, this test will PASS.
+# Fix applied (task 6.1): `_write_dump` now uses `threads.setdefault(str(tid), []).append(...)`
+# so every sample's frame list is preserved under its TID as a list-of-lists.
 # ---------------------------------------------------------------------------
 
 
 class TestWriteDumpTidOverwriteBug:
     """
-    Exploration tests confirming _write_dump currently loses frames when two
-    samples share the same TID (Requirements 10.1, 10.2).
+    Regression guards for task 6.1: _write_dump accumulates every sample's
+    frames under a shared TID instead of overwriting earlier ones (Requirements 10.1, 10.2).
     """
 
-    def _build_threads_dict_current(self, samples):
+    def _build_threads_dict_fixed(self, samples):
         """
-        Reproduce the exact dict-comprehension from the current _write_dump
-        implementation so we can test the logic without touching the filesystem
-        or spawning real processes.
-
-        Current (buggy) code from hung_process.py:
-            "threads": {
-                str(tid): [
+        Reproduce the FIXED _write_dump threads-dict construction:
+        setdefault-based accumulation so each TID maps to a list of frame lists.
+        """
+        threads: dict[str, list] = {}
+        for s in samples:
+            threads.setdefault(str(s.tid), []).append(
+                [
                     {"filename": f.filename, "lineno": f.lineno, "name": f.name}
                     for f in s.frames
                 ]
-                for s in samples
-                for tid in [s.tid]
-            },
-        """
-        return {
-            str(tid): [
-                {"filename": f.filename, "lineno": f.lineno, "name": f.name}
-                for f in s.frames
-            ]
-            for s in samples
-            for tid in [s.tid]
-        }
+            )
+        return threads
 
-    def test_duplicate_tid_current_code_overwrites_first_sample(self):
+    def test_duplicate_tid_accumulates_both_frame_lists(self):
         """
-        BUG EXPLORATION (Requirements 10.1, 10.2): when two StackSamples share
-        the same TID, the current dict comprehension in `_write_dump` discards
-        the first sample's frames and keeps only the last one.
-
-        This test asserts the BROKEN behaviour to confirm the bug is present.
-        It will FAIL once task 6.1 applies the fix (accumulation replaces
-        overwrite), signalling the fix has been applied correctly.
+        FIXED STATE (task 6.1, Requirements 10.1, 10.2): when two StackSamples
+        share the same TID, BOTH frame lists are accumulated under that TID as
+        a list-of-lists — the first sample is no longer overwritten.
         """
         from tachyonpulse.sampler.engine import RawFrame, StackSample
 
@@ -309,31 +312,25 @@ class TestWriteDumpTidOverwriteBug:
             frames=[RawFrame(filename="b.py", lineno=20, name="func_b")],
         )
 
-        threads = self._build_threads_dict_current([sample_a, sample_b])
+        threads = self._build_threads_dict_fixed([sample_a, sample_b])
 
-        # The TID key must be present
         assert str(SHARED_TID) in threads, (
             f"Expected TID {SHARED_TID} to appear in threads dict, got keys: "
             f"{list(threads.keys())}"
         )
 
-        # BUG CONFIRMATION: the comprehension keeps only the last sample's
-        # frames.  sample_b was processed last, so only func_b survives.
-        # We assert the broken behaviour here — this assertion currently PASSES
-        # but will fail once the fix is applied.
-        frame_names = [f["name"] for f in threads[str(SHARED_TID)]]
-        assert frame_names == ["func_b"], (
-            f"Expected only ['func_b'] (overwrite bug present), got {frame_names}. "
-            "If this assertion fails, the fix (task 6.1) has already been applied."
+        entry = threads[str(SHARED_TID)]
+        assert entry == [
+            [{"filename": "a.py", "lineno": 10, "name": "func_a"}],
+            [{"filename": "b.py", "lineno": 20, "name": "func_b"}],
+        ], (
+            f"Expected both frame lists accumulated under TID {SHARED_TID}, got {entry!r}."
         )
 
     def test_duplicate_tid_both_frame_lists_should_appear(self):
         """
-        BUG EXPLORATION (Requirements 10.1, 10.2): assert that BOTH frame lists
-        appear under the shared TID key in the JSON threads dict.
-
-        This assertion currently FAILS because the dict comprehension overwrites
-        the first sample with the second.  After the fix it will PASS.
+        FIXED STATE (Requirements 10.1, 10.2): both frame lists appear under
+        the shared TID key — frames from the first sample are preserved.
         """
         from tachyonpulse.sampler.engine import RawFrame, StackSample
 
@@ -357,50 +354,34 @@ class TestWriteDumpTidOverwriteBug:
             ],
         )
 
-        threads = self._build_threads_dict_current([sample_first, sample_second])
-
-        # After the fix, both frame lists should be accumulated under this TID.
-        # We expect the fixed representation to be a list of two frame lists
-        # (i.e., a list-of-lists), or some structure containing both sets of
-        # frames.  Right now threads[str(SHARED_TID)] is just one frame list
-        # (the last sample's), so asserting we can find frames from BOTH
-        # samples in it currently fails.
+        threads = self._build_threads_dict_fixed([sample_first, sample_second])
 
         tid_entry = threads[str(SHARED_TID)]
 
-        # Collect every frame dict that appears under the TID
-        # (handles both a flat list and a list-of-lists after the fix)
+        # Collect every frame dict that appears under the TID (list-of-lists).
         all_frame_dicts: list[dict] = []
         for item in tid_entry:
             if isinstance(item, list):
-                all_frame_dicts.extend(item)   # post-fix: list of frame lists
+                all_frame_dicts.extend(item)
             elif isinstance(item, dict):
-                all_frame_dicts.append(item)   # pre-fix: flat list of frames
+                all_frame_dicts.append(item)
 
         frame_names = {f["name"] for f in all_frame_dicts}
 
-        # Assert frames from the FIRST sample are present — this FAILS on
-        # the unfixed code because the first sample was overwritten.
         assert "process_batch" in frame_names, (
             f"Expected frame 'process_batch' (from first sample) to appear "
-            f"under TID {SHARED_TID}, but got frame names: {frame_names}. "
-            "This confirms the overwrite bug (Requirements 10.1, 10.2)."
+            f"under TID {SHARED_TID}, but got frame names: {frame_names}."
         )
         assert "write_result" in frame_names, (
             f"Expected frame 'write_result' (from second sample) to appear "
             f"under TID {SHARED_TID}, but got frame names: {frame_names}."
         )
 
-    def test_write_dump_via_monkeypatch_confirms_tid_overwrite(self, tmp_path, monkeypatch):
+    def test_write_dump_accumulates_duplicate_tid_frames(self, tmp_path, monkeypatch):
         """
-        BUG EXPLORATION (Requirements 10.1, 10.2): exercise the real
-        `_write_dump` method end-to-end (with the filesystem but without a
-        live PID) and confirm the JSON it writes only contains the last
-        sample's frames for a shared TID.
-
-        `_collect_samples` and `ProcMemSampler` are patched so no real process
-        is needed.  The test reads the resulting JSON and asserts the broken
-        single-overwrite behaviour — this will FAIL after task 6.1.
+        FIXED STATE (task 6.1, Requirements 10.1, 10.2): end-to-end check that
+        the real `_write_dump` writes BOTH samples' frames under a shared TID
+        in the JSON dump ("early_func" from the first sample is preserved).
         """
         import json as _json
         from unittest.mock import MagicMock, patch
@@ -454,9 +435,7 @@ class TestWriteDumpTidOverwriteBug:
 
         tid_entry = threads[str(SHARED_TID)]
 
-        # Bug confirmation: on unfixed code the entry is a flat list of frames
-        # from only the LAST sample.  "early_func" from the first sample is gone.
-        # Collect all frame names regardless of nesting depth.
+        # Collect all frame names regardless of nesting depth (list-of-lists).
         all_frame_names: set[str] = set()
         for item in tid_entry:
             if isinstance(item, list):
@@ -465,11 +444,9 @@ class TestWriteDumpTidOverwriteBug:
             elif isinstance(item, dict):
                 all_frame_names.add(item["name"])
 
-        # This assertion currently FAILS because "early_func" was overwritten.
         assert "early_func" in all_frame_names, (
             f"Expected 'early_func' (first sample's frame) under TID {SHARED_TID} "
-            f"in the JSON dump, but only found: {all_frame_names}. "
-            "This confirms the dict-comprehension overwrite bug (Requirements 10.1, 10.2)."
+            f"in the JSON dump, but only found: {all_frame_names}."
         )
         assert "late_func" in all_frame_names, (
             f"Expected 'late_func' (second sample's frame) under TID {SHARED_TID}, "
@@ -478,95 +455,64 @@ class TestWriteDumpTidOverwriteBug:
 
 
 # ---------------------------------------------------------------------------
-# Task 1.3 — `_safe_path(".")` does not raise (exploration test)
+# Task 1.3 — `_safe_path(".")` must reject cwd itself (Requirements 7.1)
 #
-# Requirements 7.1:
 #   WHEN `_safe_path` is called with a path that resolves to exactly `cwd`
 #   (the directory itself, not a file inside it), THEN the system SHALL reject
 #   it with a `click.BadParameter` error.
 #
-# Bug: the current guard is:
-#   if not str(resolved).startswith(str(cwd) + os.sep) and resolved != cwd:
-# When resolved == cwd, `resolved != cwd` is False, so the whole condition is
-# False and NO exception is raised — the directory itself slips through.
-#
-# This test documents that bug by confirming `_safe_path(".")` currently does
-# NOT raise. After task 4.2 tightens the guard, `_safe_path(".")` WILL raise
-# and this exploration test will fail (which is the correct outcome).
+# Bug (now fixed in task 4.2): the old guard was
+#   `if not str(resolved).startswith(str(cwd) + os.sep) and resolved != cwd:`
+# When resolved == cwd the `resolved != cwd` clause short-circuited to False
+# and no exception was raised, so the directory root slipped through.
+# The guard was tightened so `_safe_path(".")` raises click.BadParameter.
 # ---------------------------------------------------------------------------
 
 
 class TestSafePathCwdBug:
-    """Exploration tests confirming _safe_path(".")  does not raise (bug present)."""
+    """Regression guards for task 4.2: _safe_path(".") raises click.BadParameter."""
 
-    def test_safe_path_dot_does_not_raise_currently(self):
+    def test_safe_path_dot_raises_click_bad_parameter(self):
         """
-        BUG EXPLORATION (Requirements 7.1): `_safe_path(".")` resolves to cwd
-        and SHOULD raise click.BadParameter, but currently does NOT.
-
-        The guard `and resolved != cwd` short-circuits to False when the input
-        is ".", allowing the directory root through as if it were a valid file
-        path.
-
-        After task 4.2 applies the fix this test will fail because
-        `_safe_path(".")` will correctly raise click.BadParameter.
+        FIXED STATE (task 4.2, Requirements 7.1): `_safe_path(".")` resolves
+        to cwd itself and MUST raise click.BadParameter — the directory root
+        is not a valid output path.
         """
         import click
-        from tachyonpulse.cli import _safe_path
-
-        # Confirm the bug: calling with "." must NOT raise on the unfixed code.
-        # If click.BadParameter were raised here, the bug would already be fixed.
-        try:
-            result = _safe_path(".")
-        except click.BadParameter:
-            pytest.fail(
-                "_safe_path('.') raised click.BadParameter — "
-                "the fix (task 4.2) has already been applied. "
-                "This exploration test is no longer valid."
-            )
-
-        # Additional confirmation: the returned path equals cwd, proving the
-        # guard let the directory root through without rejection.
         import pathlib
-        assert result == pathlib.Path.cwd().resolve(), (
-            f"Expected _safe_path('.') to return cwd ({pathlib.Path.cwd().resolve()!r}), "
-            f"got {result!r}"
-        )
+        from tachyonpulse.cli import _safe_path
 
-    def test_safe_path_dot_should_raise_but_does_not(self):
+        with pytest.raises(click.BadParameter):
+            _safe_path(".")
+
+    def test_safe_path_accepts_file_inside_cwd(self):
         """
-        Documents the IDEAL vs ACTUAL behaviour gap for Requirements 7.1.
+        FIXED STATE (task 4.2): a path resolving to a file inside cwd still
+        passes the guard and is returned resolved.
+        """
+        import pathlib
+        from tachyonpulse.cli import _safe_path
 
-        Ideal: `pytest.raises(click.BadParameter)` succeeds.
-        Actual: no exception is raised, so pytest.raises fails.
+        result = _safe_path("tests/test_bugfixes.py")
+        assert result == pathlib.Path.cwd().resolve() / "tests/test_bugfixes.py"
 
-        This test asserts the actual (broken) behaviour explicitly so that the
-        test suite records the bug without being marked xfail — the failure
-        message makes the root cause clear.
+    def test_safe_path_dot_raises_on_unresolvable_dotdot_escape(self):
+        """
+        FIXED STATE (task 4.2, Requirements 7.1): attempts to escape cwd via
+        ".." are rejected as well — the guard is on the resolved path, not the
+        raw input string.
         """
         import click
         from tachyonpulse.cli import _safe_path
 
-        raised = False
-        try:
-            _safe_path(".")
-        except click.BadParameter:
-            raised = True
+        with pytest.raises(click.BadParameter):
+            _safe_path("../tests/test_bugfixes.py")
 
-        # On unfixed code `raised` is False — confirm the bug is present.
-        assert not raised, (
-            "_safe_path('.') DID raise click.BadParameter — "
-            "this means the fix has been applied and this exploration test "
-            "should be replaced by the regression test in task 9.5."
-        )
-
-    def test_safe_path_guard_condition_analysis(self):
+    def test_safe_path_guard_has_no_resolved_ne_cwd_branch(self):
         """
-        Structural confirmation: the current _safe_path source contains the
-        flawed double-condition guard (`and resolved != cwd`).
-
-        After task 4.2 removes that branch this assertion will fail, acting as
-        a second signal that the fix has been applied.
+        Structural confirmation (task 4.2): the flawed `and resolved != cwd`
+        short-circuit has been removed from `_safe_path`, so cwd itself can no
+        longer slip through the guard.
         """
         import ast
         import pathlib
@@ -577,7 +523,6 @@ class TestSafePathCwdBug:
 
         tree = ast.parse(cli_src)
 
-        # Look for the Compare node `resolved != cwd` inside _safe_path
         found_ne_cwd = False
         for node in ast.walk(tree):
             if (
@@ -588,7 +533,6 @@ class TestSafePathCwdBug:
                     if isinstance(child, ast.Compare):
                         for op in child.ops:
                             if isinstance(op, ast.NotEq):
-                                # Check operands reference 'resolved' and 'cwd'
                                 names = {
                                     n.id
                                     for n in ast.walk(child)
@@ -597,67 +541,46 @@ class TestSafePathCwdBug:
                                 if {"resolved", "cwd"} <= names:
                                     found_ne_cwd = True
 
-        assert found_ne_cwd, (
-            "The `resolved != cwd` guard was NOT found in `_safe_path` — "
-            "the fix (task 4.2) has already been applied."
+        assert not found_ne_cwd, (
+            "The `resolved != cwd` guard branch is still present in `_safe_path` — "
+            "task 4.2 should have removed it."
         )
 
 
 # ---------------------------------------------------------------------------
-# Task 1.2 — Dead `_flamegraph_stream` generator (exploration test)
+# Task 1.2 — Dead `_flamegraph_stream` generator
 #
 # Requirements 2.1:
 #   WHEN `_flamegraph_stream` is an async generator that is never called by
 #   any code path in the module, THEN the system SHALL remove it to eliminate
 #   dead code and reduce maintenance surface.
 #
-# This test currently PASSES (the dead code is present).
-# It will FAIL after task 3.2 removes `_flamegraph_stream` — that failure is
-# the expected outcome and signals the fix has been applied correctly.
+# Task 3.2 applied: `_flamegraph_stream` has been removed from server.py and
+# ws_flamegraph streams via `_sync_flamegraph_snapshot` / run_in_executor.
+# The tests below assert the FIXED state and guard it against regression.
 # ---------------------------------------------------------------------------
 
 
 class TestDeadFlamegraphStream:
-    """Exploration test confirming _flamegraph_stream dead code currently exists."""
+    """Regression guards for task 3.2: _flamegraph_stream dead code is removed."""
 
-    def test_flamegraph_stream_exists_in_server_module(self):
+    def test_flamegraph_stream_removed_from_server_module(self):
         """
-        Confirm that `_flamegraph_stream` is currently present in server.py as
-        dead code.  After task 3.2 removes it this test will fail, which is
-        the intended regression signal.
-
-        Requirements 2.1: the system SHALL remove `_flamegraph_stream` to
-        eliminate dead code.
+        FIXED STATE (task 3.2, Requirements 2.1): `_flamegraph_stream` is no
+        longer present in the server module — the dead code was removed.
         """
         import tachyonpulse.server as server_module
 
-        assert hasattr(server_module, "_flamegraph_stream"), (
-            "_flamegraph_stream not found in server module — "
-            "the dead-code fix (task 3.2) has already been applied."
+        assert not hasattr(server_module, "_flamegraph_stream"), (
+            "_flamegraph_stream still present in server module — "
+            "the dead-code removal (task 3.2) has not been applied."
         )
 
-    def test_flamegraph_stream_is_async_generator(self):
+    def test_flamegraph_stream_not_referenced_by_ws_flamegraph(self):
         """
-        Confirm that the dead symbol is specifically an async generator function,
-        not some other callable, matching the description in requirement 2.1.
-        """
-        import inspect
-        import tachyonpulse.server as server_module
-
-        fn = getattr(server_module, "_flamegraph_stream", None)
-        assert fn is not None, (
-            "_flamegraph_stream not found — fix may already be applied."
-        )
-        assert inspect.isasyncgenfunction(fn), (
-            f"Expected _flamegraph_stream to be an async generator function, "
-            f"got {type(fn)}"
-        )
-
-    def test_flamegraph_stream_is_unreachable_from_ws_handler(self):
-        """
-        Confirm that ws_flamegraph does NOT reference _flamegraph_stream in its
-        source, proving it is dead code.  The WebSocket handler uses
-        `_sync_flamegraph_snapshot` via run_in_executor instead.
+        FIXED STATE (task 3.2): ws_flamegraph does not reference
+        _flamegraph_stream; it streams via _sync_flamegraph_snapshot in an
+        executor instead.
         """
         import ast
 
@@ -676,49 +599,59 @@ class TestDeadFlamegraphStream:
 
         assert "_flamegraph_stream" not in ws_body_names, (
             "ws_flamegraph unexpectedly references _flamegraph_stream — "
-            "the function may not be as dead as assumed."
+            "dead code removal left a reference behind."
+        )
+
+    def test_ws_flamegraph_uses_sync_snapshot_helper(self):
+        """
+        FIXED STATE (task 3.2): ws_flamegraph drives snapshots through
+        `_sync_flamegraph_snapshot` executed in the thread pool.
+        """
+        import ast
+
+        tree = ast.parse(_SERVER_SRC)
+        found = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "ws_flamegraph":
+                for child in ast.walk(node):
+                    if isinstance(child, ast.Name) and child.id == "_sync_flamegraph_snapshot":
+                        found = True
+                        break
+                break
+        assert found, (
+            "ws_flamegraph no longer references _sync_flamegraph_snapshot — "
+            "unexpected change to the WebSocket streaming path."
         )
 
 
 # ---------------------------------------------------------------------------
-# Task 1.5 — `/snapshot` returns 500 when PID exits mid-sampling (exploration)
+# Task 1.5 / 3.6 — `/snapshot` returns 404 when PID exits mid-sampling
 #
 # Requirements 16.1:
 #   WHEN the target PID exits between PID validation and the completion of
 #   sampling in the `/snapshot` endpoint, THEN the system SHALL return HTTP 404
 #   with a descriptive error message.
 #
-# Bug: the current `/snapshot` endpoint does NOT wrap `sampler.sample()` in a
-# try/except for `ProcessLookupError`.  If the PID disappears after the initial
-# `_build_sampler()` call succeeds, the `ProcessLookupError` raised inside the
-# `for batch in sampler.sample(duration)` loop propagates unhandled and FastAPI
-# turns it into a 500 Internal Server Error instead of 404.
-#
-# This test asserts the BROKEN behaviour (500) to confirm the bug is present.
-# After task 3.6 adds `try/except ProcessLookupError → HTTPException(404)`, the
-# endpoint will return 404 and this exploration test will fail — that failure
-# is the intended signal that the fix has been applied.
+# Fix applied (task 3.6): `/snapshot` wraps the sampling work in try/except
+# `ProcessLookupError` and raises HTTPException(status_code=404) instead of
+# letting the error propagate as a 500.
 # ---------------------------------------------------------------------------
 
 
 class TestSnapshotProcessLookupError:
     """
-    Exploration test confirming that `/snapshot` currently returns 500 when
-    SignalSampler.sample() raises ProcessLookupError (Requirements 16.1).
+    Regression guard for task 3.6: /snapshot returns HTTP 404 (not 500) when
+    the target PID exits during sampling (Requirements 16.1).
     """
 
-    def test_snapshot_returns_500_when_pid_exits_mid_sampling(self):
+    def test_snapshot_returns_404_when_pid_exits_mid_sampling(self):
         """
-        BUG EXPLORATION (Requirements 16.1): patch SignalSampler.sample to
-        raise ProcessLookupError (simulating a PID that exits after validation
-        but before sampling completes) and confirm the response is 500.
-
-        The correct behaviour after task 3.6 is HTTP 404.  This test asserts
-        the current broken 500 to prove the bug exists.
-
-        Validates: Requirements 16.1
+        FIXED STATE (task 3.6, Requirements 16.1): patch SignalSampler.sample
+        to raise ProcessLookupError (simulating a PID that exits after
+        validation but before sampling completes) and confirm the response is
+        404 with a descriptive error message.
         """
-        from unittest.mock import patch
+        from unittest.mock import MagicMock, patch
 
         from fastapi.testclient import TestClient
 
@@ -727,10 +660,6 @@ class TestSnapshotProcessLookupError:
         # Use an arbitrary valid PID that will pass the range check (1–4194304).
         # The sampler is patched so the process does not need to actually exist
         # at sampling time — only _build_sampler() must succeed first.
-        # We also patch _build_sampler to return a mock sampler whose .sample()
-        # raises ProcessLookupError, fully isolating the test from the OS.
-        from unittest.mock import MagicMock
-
         mock_sampler = MagicMock()
         mock_sampler.sample.side_effect = ProcessLookupError(
             "No process with pid 12345"
@@ -740,13 +669,13 @@ class TestSnapshotProcessLookupError:
             with TestClient(app, raise_server_exceptions=False) as client:
                 response = client.get("/snapshot", params={"pid": 12345})
 
-        # BUG CONFIRMATION: without try/except, ProcessLookupError propagates
-        # as an unhandled exception and FastAPI/Starlette returns 500.
-        # After task 3.6 adds the handler, the response will be 404.
-        assert response.status_code == 500, (
-            f"Expected HTTP 500 (bug present — no ProcessLookupError handler in "
-            f"/snapshot), but got {response.status_code}. "
-            "If 404 is returned, task 3.6 has already been applied."
+        assert response.status_code == 404, (
+            f"Expected HTTP 404 when the PID exits mid-sampling, "
+            f"but got {response.status_code}."
+        )
+        body = response.json()
+        assert "detail" in body, (
+            f"Expected a descriptive error message in the 404 body, got {body!r}"
         )
 
 

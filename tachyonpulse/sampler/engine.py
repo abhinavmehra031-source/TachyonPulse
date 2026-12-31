@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+import random
 import sys
 import threading
 
@@ -221,7 +222,10 @@ class TachyonSampler:
 
     def _snapshot_loop(self) -> None:
         pid = os.getpid()
-        while not self._stop.wait(self.interval):
+        # Jitter the tick so samples don't land on the same phase as the
+        # interpreter's GIL switch interval (5 ms) or any periodic workload
+        # in the target process — a statistical sampler must not resonate.
+        while not self._stop.wait(self.interval * (0.85 + 0.3 * random.random())):
             now = time.monotonic()
             batch: list[StackSample] = []
             for tid, frame in sys._current_frames().items():
