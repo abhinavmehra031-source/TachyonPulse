@@ -1,11 +1,11 @@
-# Optimization Analysis
+"""Controlled FastAPI app with a hidden blocking call.
 
-Sampling frequency and /proc reads are the primary cost. External attachment uses no ptrace. Bottlenecks to investigate if overhead > 2%: sampling hz, stack file reads, memory allocation in sample loop.
-""" filePath="/run/media/abhinav/New Volume/projects/infotact projects !/tachyonpulse/benchmarks/optimize_analysis.md">
-<|end|><|start|><|start|>assistant<|channel|>analysis<|message|>Now detection app with hidden blocker.<|end|><|start|> assistants to=write<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="content">
-"""Controlled FastAPI app with a hidden blocking call."""
-import time
+The /hidden-blocker route intentionally performs synchronous work in an async
+handler without awaiting it.  The target file is never modified by the profiler.
+"""
 import asyncio
+import time
+
 from fastapi import FastAPI
 
 app = FastAPI()
@@ -25,4 +25,3 @@ async def hidden_blocker():
 
 async def perform_operation():
     time.sleep(0.05)
-PYEOF

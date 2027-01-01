@@ -1,0 +1,54 @@
+{
+  "threshold_percent": 2.0,
+  "hz": 50,
+  "reps": 9,
+  "duration_seconds": 4.0,
+  "concurrency": 50,
+  "endpoints": {
+    "/sync": {
+      "baseline_median_rps": 703.0,
+      "profiled_median_rps": 649.75,
+      "per_rep_degradation_percent": [
+        18.91,
+        1.93,
+        -12.47,
+        12.28,
+        19.92,
+        -15.38,
+        7.57,
+        25.99,
+        8.4
+      ],
+      "median_degradation_percent": 8.4,
+      "baseline_cpu_ms_per_request": 0.6437,
+      "profiled_cpu_ms_per_request": 0.6733,
+      "median_cpu_overhead_percent": 5.35,
+      "threshold_percent": 2.0,
+      "passed": false
+    },
+    "/async": {
+      "baseline_median_rps": 711.0,
+      "profiled_median_rps": 689.25,
+      "per_rep_degradation_percent": [
+        -0.28,
+        3.21,
+        -4.2,
+        -6.52,
+        3.06,
+        5.31,
+        2.29,
+        2.28,
+        15.1
+      ],
+      "median_degradation_percent": 2.29,
+      "baseline_cpu_ms_per_request": 0.3905,
+      "profiled_cpu_ms_per_request": 0.4099,
+      "median_cpu_overhead_percent": 4.17,
+      "threshold_percent": 2.0,
+      "passed": false
+    }
+  },
+  "passed": false,
+  "p95_baseline_ms": 193.83,
+  "p95_profiled_ms": 198.66
+}

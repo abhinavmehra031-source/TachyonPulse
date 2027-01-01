@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tachyonpulse.sampler.engine import StackSample
+    from tachyonpulse.sampler.engine import RawFrame, StackSample
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +304,9 @@ class BlockerDetector:
         back to event-loop machinery patterns.
 
         NOTE: The 'event_loop_idle' pattern is excluded from alerts because
-        event loop waiting for I/O is normal behavior, not a blocker.
+        event loop waiting for I/O is normal behavior, not a blocker.  Such
+        frames are skipped and the walk continues so a real blocker below the
+        event-loop machinery is still reported.
         """
         alerts = []
 
@@ -312,17 +314,18 @@ class BlockerDetector:
             return alerts
 
         # Walk outermost → innermost (user handler → library call → _run_once).
-        # The first matching frame wins, so user-level patterns take priority
-        # over deeper event-loop-machinery frames.
+        # event_loop_idle frames are normal waiting, so skip them instead of
+        # stopping the walk; otherwise a blocker below the event loop would be
+        # hidden.
         for frame in sample.frames:
             pattern = self._match_frame(frame.name)
-            if pattern:
-                # Skip event_loop_idle - it's diagnostic only, not a blocker
-                if pattern.name == "event_loop_idle":
-                    break  # Stop checking but don't emit alert
-                alert = self._create_alert(sample, pattern, frame.name)
-                alerts.append(alert)
-                break  # Only report the first (most user-relevant) match
+            if pattern is None:
+                continue
+            if pattern.name == "event_loop_idle":
+                continue
+            alert = self._create_alert(sample, pattern, frame.name)
+            alerts.append(alert)
+            break  # Only report the first (most user-relevant) match
 
         return alerts
 
@@ -391,6 +394,83 @@ def detect_blockers(
     """
     detector = BlockerDetector(patterns=patterns, min_samples_for_alert=min_samples)
     return detector.process_samples(samples)
+
+
+# ---------------------------------------------------------------------------
+# Correlated Python + Kernel Sleep Detection
+# ---------------------------------------------------------------------------
+
+_KERNEL_SLEEP_RE = re.compile(r"nanosleep", re.IGNORECASE)
+
+
+def _kernel_sleep_frame(kernel_sample: StackSample) -> RawFrame | None:
+    """Return the first kernel frame indicating a sleep, or None."""
+    for frame in kernel_sample.frames:
+        if _KERNEL_SLEEP_RE.search(frame.name):
+            return frame
+    return None
+
+
+def detect_blockers_correlated(
+    python_samples: list[StackSample],
+    kernel_samples: list[StackSample],
+    min_samples: int = 1,
+    max_skew: float = 1.0,
+) -> list[BlockerAlert]:
+    """Correlate Python stack samples with kernel sleep samples by thread id.
+
+    ``time.sleep`` is a C/builtin function and usually does not appear in
+    ``sys._current_frames()`` output, while external /proc sampling exposes the
+    kernel ``nanosleep`` frame.  Pairing the two by tid lets the detector report
+    a ``sync_sleep`` blocker with the full Python stack (including the hidden
+    async route/helper) instead of only a kernel symbol.
+
+    Args:
+        python_samples: StackSample objects with Python frames (e.g. TachyonSampler).
+        kernel_samples: StackSample objects with kernel frames (e.g. SignalSampler).
+        min_samples: Minimum correlated occurrences before reporting.
+        max_skew: Maximum timestamp difference between paired samples.
+    """
+    from tachyonpulse.sampler.engine import RawFrame, StackSample
+
+    kernel_by_tid: dict[int, list[tuple[StackSample, RawFrame]]] = {}
+    for kernel_sample in kernel_samples:
+        sleep_frame = _kernel_sleep_frame(kernel_sample)
+        if sleep_frame is not None:
+            kernel_by_tid.setdefault(kernel_sample.tid, []).append((kernel_sample, sleep_frame))
+
+    detector = BlockerDetector(min_samples_for_alert=1)
+    alerts_by_key: dict[tuple[str, str], BlockerAlert] = {}
+
+    for python_sample in python_samples:
+        candidates = kernel_by_tid.get(python_sample.tid, [])
+        if not candidates or not python_sample.frames:
+            continue
+        kernel_sample, sleep_frame = min(
+            candidates,
+            key=lambda pair: abs(pair[0].timestamp - python_sample.timestamp),
+        )
+        if abs(python_sample.timestamp - kernel_sample.timestamp) > max_skew:
+            continue
+
+        combined = StackSample(
+            pid=python_sample.pid,
+            tid=python_sample.tid,
+            timestamp=max(python_sample.timestamp, kernel_sample.timestamp),
+            frames=list(python_sample.frames) + [
+                RawFrame(filename="[kernel]", lineno=0, name=sleep_frame.name),
+                RawFrame(filename="[kernel]", lineno=0, name="time.sleep"),
+            ],
+        )
+        for alert in detector.detect_in_sample(combined):
+            key = (alert.blocker_type, alert.stack_sample)
+            if key in alerts_by_key:
+                alerts_by_key[key].count += 1
+                alerts_by_key[key].timestamp = alert.timestamp
+            else:
+                alerts_by_key[key] = alert
+
+    return [alert for alert in alerts_by_key.values() if alert.count >= min_samples]
 
 
 # ---------------------------------------------------------------------------

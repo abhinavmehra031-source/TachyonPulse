@@ -233,7 +233,7 @@ def diff_cmd(before: str, after: str, threshold: float, fmt: str, export: str | 
             out_path.write_text(out_text)
             console.print(f"[green]Regression report saved → {out_path}[/green]")
         if fmt == "json":
-            console.print(out_text)
+            console.print(out_text, soft_wrap=True, no_wrap=True, markup=False)
     else:
         render_terminal_report(results, threshold_percent=threshold)
 

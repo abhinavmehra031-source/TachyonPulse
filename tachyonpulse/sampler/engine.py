@@ -228,7 +228,16 @@ class TachyonSampler:
         while not self._stop.wait(self.interval * (0.85 + 0.3 * random.random())):
             now = time.monotonic()
             batch: list[StackSample] = []
-            for tid, frame in sys._current_frames().items():
+            ident_to_native = {
+                thread.ident: thread.native_id
+                for thread in threading.enumerate()
+                if thread.native_id is not None
+            }
+            for ident, frame in sys._current_frames().items():
+                # sys._current_frames() keys are threading idents, while
+                # /proc/<pid>/task uses OS tids; map them so Python and kernel
+                # samples can be correlated by the same tid.
+                tid = ident_to_native.get(ident, ident)
                 frames: list[RawFrame] = []
                 f = frame
                 while f is not None:
