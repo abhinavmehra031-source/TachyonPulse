@@ -28,15 +28,22 @@ Security:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
+import threading
 import time
+import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from enum import Enum
 from pathlib import Path
+from typing import Callable
 
 import httpx
 
+from tachyonpulse.diff.compiler import fold_samples, to_d3_json
 from tachyonpulse.sampler.engine import ProcMemSampler, SignalSampler, StackSample
 
 logger = logging.getLogger("tachyonpulse.dump")
